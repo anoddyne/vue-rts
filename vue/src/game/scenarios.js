@@ -135,9 +135,9 @@ const createCircleOfGroups = (count, radius) => Array.from({ length: count }, (_
 SCENARIOS.push({
   id: 'sixway',
   name: 'Шесть наций',
-  description: 'Шесть наций по кругу. Для победы доставьте 500 золота на склады своей нации.',
+  description: 'Шесть наций по кругу. Для победы накопите 200 золота на складах своей нации.',
   nations: Array.from({ length: 6 }, (_, index) => ({ id: index + 1, name: `Нация ${index + 1}` })),
-  victory: { mode: 'economy', goal: 500 },
+  victory: { mode: 'economy', goal: 200 },
   goldDepositStock: 100,
   objects: createCircleOfGroups(6, 900),
 })
@@ -194,8 +194,10 @@ const createScenarioPolitics = (scenario, groups) => {
     relations: { ...createRelations(nations.map(nation => nation.id)), ...(scenario.relations ?? {}) },
     // Режим победы сценария (destruction/extermination/economy) и порог золота для economy
     victory: scenario.victory ?? { mode: 'destruction' },
-    // Накопленное золото наций (наполняется доставкой ресурсов)
-    gold: {},
+    // Накопленное золото наций: стартовое золото сценария + доставленное (дозаполняется в TICK)
+    gold: Object.fromEntries(
+      Object.entries(scenario.resources ?? {}).map(([group, groupResources]) => [group, groupResources.gold ?? 0]),
+    ),
   }
 }
 
