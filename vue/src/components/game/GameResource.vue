@@ -20,12 +20,15 @@
       <path d="M -5,4 L 1,-18 L 13,-26 L 22,-15 L 23,0 Z" :fill="resource.type.color" />
       <path d="M 1,-18 L 9,-12 L 22,-15 M 9,-12 L 7,3" fill="none" />
     </g>
+    <!-- Остаток запаса месторождения: появляется, когда запас начал убывать -->
+    <HealthBar :health="resource.stock" :max-health="resource.type.stock" :y="-52" :width="36" />
   </g>
 </template>
 
 <script setup>
 import { computed } from 'vue'
 import { worldToScreen } from '@/game/map.js'
+import HealthBar from '@/components/game/HealthBar.vue'
 
 const props = defineProps({
   resource: { type: Object, required: true },
