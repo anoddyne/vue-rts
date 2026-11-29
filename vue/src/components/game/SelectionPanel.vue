@@ -29,7 +29,7 @@
       </template>
       <template v-else-if="objects.length === 1">
         <b>{{ objects[0].type.name }}</b>
-        <div>{{ nationName }}</div>
+        <div v-if="nationName">{{ nationName }}</div>
         <div>Здоровье: {{ objects[0].health }} / {{ objects[0].type.maxHealth }}</div>
         <div v-if="objects[0].type.storesResources">
           <div v-for="(amount, key) in objects[0].storedResources" :key="key">

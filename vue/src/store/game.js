@@ -5,32 +5,17 @@ import {
   isUnit,
   isBuilding,
   isResource,
+  isOccupied,
   getDepth,
   createUnit,
   createBuilding,
   findSpawnPoint,
-  circleOverlapsBuilding,
 } from '@/game/objects.js'
 import { EVENT_TYPES, issueOrders, nextFrame } from '@/game/events.js'
 import { createScenarioState, getScenario } from '@/game/scenarios.js'
+import { saveGame, loadGameSnapshot, deserializeGame } from '@/game/saves.js'
 import { isWater } from '@/game/terrain.js'
 import { PLAYER_NATION_ID, relationKey, DEFAULT_RELATION } from '@/game/nations.js'
-
-// Проверка, занята ли точка другим объектом (коллизия)
-const isOccupied = (x, y, radius, elements, ignoreId = null) => {
-  // Защита от ошибок: если elements не массив, ничего не проверяем
-  if (!Array.isArray(elements)) return false
-
-  return elements.some(el => {
-    if (el.id === ignoreId) return false
-    if (el.kind === 'building') {
-      return circleOverlapsBuilding(x, y, radius, el)
-    } else {
-      const dist = Math.hypot(el.x - x, el.y - y)
-      return dist < (el.type.radius + radius)
-    }
-  })
-}
 
 const MUTATIONS = {
   SET_SELECTED: 'SET_SELECTED',
@@ -41,6 +26,7 @@ const MUTATIONS = {
   SET_RELATION: 'SET_RELATION',
   ADD_GOLD: 'ADD_GOLD',
   START: 'START',
+  RESTORE: 'RESTORE',
   TICK: 'TICK',
 }
 
@@ -152,6 +138,9 @@ export default {
       .reduce((sum, unit) => sum + (unit.type.strength ?? 0), 0),
     getGameOver: (state) => state.gameOver,
     getScenarioId: (state) => state.scenarioId,
+    // Начальные (и текущие) ресурсы групп: { [group]: { gold, wood, food } }
+    getResources: (state) => state.resources,
+    getScenarioName: (state) => state.scenarioName,
     // Куда встаёт камера при запуске сценария
     getHomeView: (state) => state.homeView,
   },
@@ -178,6 +167,10 @@ export default {
       state.relations[relationKey(a, b)] = relation
     },
     [MUTATIONS.ADD_GOLD]: addGold,
+    // Полная замена состояния сохранённой игры
+    [MUTATIONS.RESTORE]: (state, restored) => {
+      Object.assign(state, restored)
+    },
     [MUTATIONS.TICK]: (state, delta) => {
       state.elements.forEach(element => {
         if (isUnit(element)) element.attackCooldown = Math.max(0, element.attackCooldown - delta)
@@ -203,6 +196,15 @@ export default {
     start: (store, id) => {
       if (!getScenario(id)) return
       store.commit(MUTATIONS.START, createScenarioState(id))
+    },
+    // Сохранение текущей игры в слот
+    save: (store, slot) => saveGame(slot, store.state),
+    // Загрузка сохранённой игры: мир заменяется снимком (вместе с активными событиями)
+    load: (store, slot) => {
+      const snapshot = loadGameSnapshot(slot)
+      if (!snapshot) return false
+      store.commit(MUTATIONS.RESTORE, deserializeGame(snapshot))
+      return true
     },
     togglePause: (store) => {
       store.commit(MUTATIONS.SET_PAUSED, !store.state.paused)
@@ -252,7 +254,7 @@ export default {
       ]
 
       // Если хотя бы один угол попадает в воду, отменяем стройку
-      if (corners.some(corner => isWater(corner.x, corner.y))) {
+      if (corners.some(corner => isWater(map, corner.x, corner.y))) {
         console.warn("Нельзя строить на воде (задевает край)!")
         return
       }
@@ -279,6 +281,7 @@ export default {
       if (!selected.length) return
 
       const target = targetId !== null && store.state.elements.find(element => element.id === targetId)
+      // Клик по месторождению: все носители добыют из него и доставят на ближайший склад
       if (target && isResource(target)) {
         const orders = selected.filter(unit => unit.type.carryCapacity)
           .map(unit => ({ type: EVENT_TYPES.GATHER, elementId: unit.id, targetId }))
@@ -309,24 +312,24 @@ export default {
 
         // 1. Проверка на воду
         const canSwim = unit.canSwim || false
-        if (isWater(point.x, point.y) && !canSwim) {
+        if (isWater(map, point.x, point.y) && !canSwim) {
           return null
         }
 
         // 2. Проверка на наложение: точка занята другим объектом — сдвигаем по диагонали,
-        // пока не освободится (и не попадём в воду)
+        // пока не освободится (и не попадёт в воду)
         let finalX = point.x
         let finalY = point.y
         let attempts = 0
         // Плавающий юнит может быть сдвинут в воду, сухопутному вода в натиске запрещена
-        while ((isOccupied(finalX, finalY, unit.type.radius, store.state.elements, unit.id) || (!unit.canSwim && isWater(finalX, finalY))) && attempts < 10) {
+        while ((isOccupied(finalX, finalY, unit.type.radius, store.state.elements, unit.id) || (!unit.canSwim && isWater(map, finalX, finalY))) && attempts < 10) {
           finalX += 20
           finalY += 20
           attempts++
         }
 
         // Натиск не нашёл свободного сухого места — приказ в воду сухопутному юниту отбрасывается
-        if (!unit.canSwim && isWater(finalX, finalY)) return null
+        if (!unit.canSwim && isWater(map, finalX, finalY)) return null
 
         return { elementId: unit.id, x: finalX, y: finalY }
       })

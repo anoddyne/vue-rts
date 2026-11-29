@@ -1,10 +1,18 @@
 // Мир плоский, в мировых координатах: (0, 0) — центр карты, X — вправо-вниз, Y — влево-вниз на экране.
 // На экран мир выводится изометрически: квадратная клетка мира становится ромбом TILE_WIDTH × TILE_HEIGHT.
+import { TERRAIN_CODES, TERRAIN_TYPES, createDefaultTerrain } from './terrain.js'
+
 export const TILE_WIDTH = 64
 export const TILE_HEIGHT = 32
 
-// Данные карты: размер в мировых единицах и шаг сетки. Хранятся в Vuex-модуле game.
-export const createMap = (width, height, gridSize) => ({ width, height, gridSize })
+// Данные карты: размер в мировых единицах, шаг сетки и местность.
+// Без явной местности берётся стандартная — трава с озером в центре.
+export const createMap = (width, height, gridSize, terrain = createDefaultTerrain(width, height, gridSize)) => ({
+  width,
+  height,
+  gridSize,
+  terrain,
+})
 
 export const worldToScreen = (x, y, gridSize) => ({
   x: ((x - y) / gridSize) * TILE_WIDTH / 2,
@@ -39,6 +47,28 @@ export const getMapOutline = (map) => toPolygonPoints([
   { x: map.width / 2, y: map.height / 2 },
   { x: -map.width / 2, y: map.height / 2 },
 ], map.gridSize)
+
+// Все водные клетки одним SVG-путём: ромб каждой клетки как подпроход «M … L … Z».
+// Один узел DOM вместо полигона на клетку — карта любого размера рисуется одинаково.
+export const getWaterPath = (map) => {
+  const { terrain, gridSize, width, height } = map
+  let path = ''
+  for (let row = 0; row < terrain.rows; row++) {
+    for (let col = 0; col < terrain.cols; col++) {
+      if (terrain.cells[row * terrain.cols + col] !== TERRAIN_CODES[TERRAIN_TYPES.WATER]) continue
+      const corners = [
+        { x: col * gridSize - width / 2, y: row * gridSize - height / 2 },
+        { x: (col + 1) * gridSize - width / 2, y: row * gridSize - height / 2 },
+        { x: (col + 1) * gridSize - width / 2, y: (row + 1) * gridSize - height / 2 },
+        { x: col * gridSize - width / 2, y: (row + 1) * gridSize - height / 2 },
+      ].map(corner => worldToScreen(corner.x, corner.y, gridSize))
+      path += `M${corners[0].x},${corners[0].y}`
+      path += corners.slice(1).map(point => `L${point.x},${point.y}`).join('')
+      path += 'Z'
+    }
+  }
+  return path
+}
 
 export const getGridLines = (map) => {
   const lines = []

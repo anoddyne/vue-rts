@@ -18,8 +18,8 @@ const findRoute = (unit, target, buildings, map) => {
   for (const point of points.sort((a, b) => distance(a) - distance(b))) {
     if (Math.abs(point.x) > map.width / 2 || Math.abs(point.y) > map.height / 2) continue
     const path = [...findPath(unit, point, buildings, map), { x: point.x, y: point.y }]
-    if (isPathClearAhead(unit, path[0], unit, buildings)
-      && path.slice(1).every((waypoint, index) => isPathClear(path[index], waypoint, unit, buildings))) return path
+    if (isPathClearAhead(unit, path[0], unit, buildings, map)
+      && path.slice(1).every((waypoint, index) => isPathClear(path[index], waypoint, unit, buildings, map))) return path
   }
   return null
 }

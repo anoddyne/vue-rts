@@ -2,7 +2,7 @@
 // Цепочка одного юнита делит linkId: событие с меньшим order выполняется первым,
 // после его завершения в том же кадре начинается следующее.
 import {
-  isBuilding,
+  isObstacle,
   isUnit,
   MOVE_RESULT,
   stepToward,
@@ -22,6 +22,12 @@ export const EVENT_TYPES = {
 
 let nextEventId = 1
 let nextLinkId = 1
+
+// Продолжение нумерации id событий и цепочек с сохранённой игры
+export const setNextEventIds = (eventId, linkId) => {
+  nextEventId = eventId
+  nextLinkId = linkId
+}
 
 // path — точки обходного маршрута вокруг зданий; вычисляется при первом кадре события
 // (от реальной позиции юнита) и живёт внутри этого же события. Пустой массив — путь по прямой.
@@ -76,9 +82,9 @@ export const issueOrders = (events, orders, queue) => {
 }
 
 // Кадр атаки: в зоне удара — удар, иначе шаг к цели. Прямой подход проверяется тем же
-// предикатом, что и построение пути (здания и вода): закрыт — идём по обходному пути.
+// предикатом, что и построение пути (препятствия и вода): закрыт — идём по обходному пути.
 // false — к цели не подойти, атака снимается.
-const attackFrame = (unit, target, event, time, buildings, map) => {
+const attackFrame = (unit, target, event, time, obstacles, map) => {
   const contact = getContact(unit, target)
   if (contact.gap <= unit.type.attack.range) {
     event.path = null
@@ -88,27 +94,27 @@ const attackFrame = (unit, target, event, time, buildings, map) => {
   }
 
   const position = getAttackPosition(unit, contact)
-  if (isPathClear(unit, position, unit, buildings)) {
+  if (isPathClear(unit, position, unit, obstacles, map)) {
     event.path = null // прямой подход свободен — обходной путь больше не нужен
   } else if (!event.path?.length) {
-    event.path = findPath(unit, position, buildings, map) ?? []
+    event.path = findPath(unit, position, obstacles, map) ?? []
   }
 
   if (event.path?.length) {
     // Срезаем углы на подходе: прямой путь до дальней точки маршрута или до цели короче.
     // Срез может опустошить путь — тогда шагаем прямо к точке удара.
-    skipPassedWaypoints(unit, event.path, position, buildings)
+    skipPassedWaypoints(unit, event.path, position, obstacles, map)
     const waypoint = event.path.length ? event.path[0] : position
-    const result = stepToward(unit, waypoint, time, buildings)
+    const result = stepToward(unit, waypoint, time, obstacles)
     if (result.status === MOVE_RESULT.DONE && event.path.length) event.path.shift()
     return result.status !== MOVE_RESULT.BLOCKED
   }
 
-  const result = stepToward(unit, position, time, buildings)
+  const result = stepToward(unit, position, time, obstacles)
   if (result.status !== MOVE_RESULT.BLOCKED) return true
 
-  // Страховка: прямой шаг заблокирован зданием — считаем обход
-  event.path = findPath(unit, position, buildings, map) ?? []
+  // Страховка: прямой шаг заблокирован препятствием — считаем обход
+  event.path = findPath(unit, position, obstacles, map) ?? []
   return event.path.length > 0
 }
 
@@ -121,7 +127,7 @@ const attackFrame = (unit, target, event, time, buildings, map) => {
 export const nextFrame = (elements, events, delta, map) => {
   if (!events.length || delta <= 0) return events
 
-  const buildings = elements.filter(isBuilding)
+  const obstacles = elements.filter(isObstacle)
   const byId = new Map(elements.map(element => [element.id, element]))
   const removeIds = new Set()
 
@@ -138,7 +144,7 @@ export const nextFrame = (elements, events, delta, map) => {
     for (let index = 0; index < chain.length && time > 0; index++) {
       const event = chain[index]
       if (event.type === EVENT_TYPES.GATHER) {
-        const remaining = gatherFrame(element, byId.get(event.targetId), event, time, buildings, map)
+        const remaining = gatherFrame(element, byId.get(event.targetId), event, time, obstacles, map)
         if (remaining === 0) return
         removeIds.add(event.id)
         if (remaining !== null) time = remaining
@@ -151,19 +157,19 @@ export const nextFrame = (elements, events, delta, map) => {
           removeIds.add(event.id)
           continue
         }
-        if (!attackFrame(element, target, event, time, buildings, map)) {
+        if (!attackFrame(element, target, event, time, obstacles, map)) {
           chain.slice(index).forEach(item => removeIds.add(item.id))
         }
         return
       }
-      if (!event.path) event.path = findPath(element, event, buildings, map) ?? []
+      if (!event.path) event.path = findPath(element, event, obstacles, map) ?? []
       // Срезаем углы на ходу: прямой путь до дальней точки маршрута (или до цели) короче
-      skipPassedWaypoints(element, event.path, event, buildings)
+      skipPassedWaypoints(element, event.path, event, obstacles, map)
 
       // Точки маршрута внутри одного события: дойдя до очередной, сразу идём к следующей
       for (;;) {
         const waypoint = event.path.length ? event.path[0] : event
-        const result = stepToward(element, waypoint, time, buildings)
+        const result = stepToward(element, waypoint, time, obstacles)
         if (result.status === MOVE_RESULT.MOVING) return
 
         if (result.status === MOVE_RESULT.BLOCKED) {

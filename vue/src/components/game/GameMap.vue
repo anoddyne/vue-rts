@@ -6,7 +6,7 @@
       @click="onBackgroundClick"
       @contextmenu.prevent
       @wheel.prevent="onWheel"
-      @mouseleave="() => mouse = null"
+      @mouseleave="mouse = null"
   >
     <svg
         ref="svgRef"
@@ -25,19 +25,7 @@
       </desc>
 
       <polygon :points="outline" fill="#354c2e" stroke="#b9cba5" stroke-width="2" />
-      <polygon
-        v-for="(tile, index) in waterTiles"
-        :key="'water-' + index"
-        :points="toPolygonPoints([
-           { x: tile.x, y: tile.y },
-           { x: tile.x + map.gridSize, y: tile.y },
-           { x: tile.x + map.gridSize, y: tile.y + map.gridSize },
-           { x: tile.x, y: tile.y + map.gridSize }
-        ], map.gridSize)"
-        fill="#3b82f6"
-        stroke="#2563eb"
-        stroke-width="1"
-     />
+      <path :d="waterPath" fill="#3b82f6" stroke="#2563eb" stroke-width="1" />
       <line
           v-for="(line, index) in gridLines"
           :key="index"
@@ -63,7 +51,6 @@
 
 <script setup>
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
-import { isWater } from '@/game/terrain.js'
 import { useStore } from 'vuex'
 import {
   worldToScreen,
@@ -72,8 +59,9 @@ import {
   getProjectedSize,
   getMapOutline,
   getGridLines,
-  toPolygonPoints,
+  getWaterPath,
 } from '@/game/map.js'
+import { useCamera } from '@/game/useCamera.js'
 
 const emit = defineEmits([
   'tick',
@@ -88,60 +76,26 @@ const props = defineProps({
   buildMode: { type: String, default: null }
 })
 
-const CAMERA_SPEED = 600
-const EDGE_SIZE = 16
-const MIN_ZOOM = 0.5
-const MAX_ZOOM = 2
-const CAMERA_KEYS = [
-  'KeyW', 'KeyA', 'KeyS', 'KeyD',
-  'ArrowUp', 'ArrowLeft', 'ArrowDown', 'ArrowRight',
-]
-
 const store = useStore()
 const map = computed(() => store.getters['game/getMap'])
 const projected = computed(() => getProjectedSize(map.value))
 const outline = computed(() => getMapOutline(map.value))
 const gridLines = computed(() => getGridLines(map.value))
-const waterTiles = computed(() => {
-  const tiles = []
-  const { width, height, gridSize } = map.value
-  for (let x = -width / 2; x < width / 2; x += gridSize) {
-    for (let y = -height / 2; y < height / 2; y += gridSize) {
-      if (isWater(x + gridSize/2, y + gridSize/2)) {
-        tiles.push({ x, y })
-      }
-    }
-  }
-  return tiles
-})
+const waterPath = computed(() => getWaterPath(map.value))
 const xLabel = computed(() => worldToScreen(map.value.gridSize * 4, 0, map.value.gridSize))
 const yLabel = computed(() => worldToScreen(0, map.value.gridSize * 4, map.value.gridSize))
 
-// Камера — точка экранной (изометрической) плоскости в центре окна и масштаб.
-// Сдвиг и масштаб делает браузер через viewBox, объекты рисуются прямо в координатах карты.
-const cameraX = ref(0)
-const cameraY = ref(0)
-const zoom = ref(1)
 const svgRef = ref(null)
-
-const viewBox = computed(() => {
-  const width = projected.value.width / zoom.value
-  const height = projected.value.height / zoom.value
-  return `${cameraX.value - width / 2} ${cameraY.value - height / 2} ${width} ${height}`
-})
-
-// При запуске сценария (и «Заново») камера встаёт на базу группы 1
-const homeView = computed(() => store.getters['game/getHomeView'])
-watch(homeView, (view) => {
-  cameraX.value = view.x
-  cameraY.value = view.y
-}, { immediate: true })
 
 // Клиентские координаты мыши → координаты внутри SVG (учитывает камеру и положение на странице)
 const toSvgPoint = (clientX, clientY) => {
   const matrix = svgRef.value?.getScreenCTM()
   return matrix ? new DOMPoint(clientX, clientY).matrixTransform(matrix.inverse()) : null
 }
+
+const camera = useCamera(projected)
+// Ref viewBox для авто-распаковки в шаблоне
+const viewBox = camera.viewBox
 
 const onContextMenu = (event) => {
   const point = toSvgPoint(event.clientX, event.clientY)
@@ -157,8 +111,7 @@ const onContextMenu = (event) => {
 
 const onWheel = (event) => {
   if (event.deltaY === 0) return
-  const direction = event.deltaY < 0 ? 1.1 : 1 / 1.1
-  zoom.value = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, zoom.value * direction))
+  camera.zoomBy(event.deltaY < 0 ? 1.1 : 1 / 1.1)
 }
 
 // Мышь: ЛКМ — выбор/рамка, СКМ — перетаскивание камеры, курсор у края — прокрутка
@@ -210,10 +163,7 @@ const onMouseMove = (event) => {
   mouse.value = isInside ? local : null
 
   if (dragLast) {
-    moveCamera(
-      -(event.clientX - dragLast.x) / zoom.value,
-      -(event.clientY - dragLast.y) / zoom.value,
-    )
+    camera.dragBy(event.clientX - dragLast.x, event.clientY - dragLast.y)
     dragLast = { x: event.clientX, y: event.clientY }
   }
 
@@ -257,8 +207,6 @@ const onClickCapture = (event) => {
 }
 
 // Клавиатура: WASD/стрелки — камера, Esc — снять выбор, пробел — пауза
-const pressedKeys = new Set()
-
 const onKeyDown = (event) => {
   if (event.ctrlKey || event.metaKey || event.altKey) return
   if (event.target instanceof HTMLElement
@@ -270,39 +218,23 @@ const onKeyDown = (event) => {
     event.preventDefault()
     return
   }
-  if (!CAMERA_KEYS.includes(event.code)) return
-  event.preventDefault()
-  pressedKeys.add(event.code)
+  camera.onKeyDown(event)
 }
 
 const onKeyUp = (event) => {
-  pressedKeys.delete(event.code)
+  camera.onKeyUp(event)
 }
 
 const clearInput = () => {
-  pressedKeys.clear()
+  camera.clearInput()
   dragLast = null
 }
 
-const moveCamera = (dx, dy) => {
-  const halfWidth = projected.value.width / 2
-  const halfHeight = projected.value.height / 2
-  cameraX.value = Math.max(-halfWidth, Math.min(halfWidth, cameraX.value + dx))
-  cameraY.value = Math.max(-halfHeight, Math.min(halfHeight, cameraY.value + dy))
-}
-
-const getCameraDirection = () => {
-  let dx = Number(pressedKeys.has('KeyD') || pressedKeys.has('ArrowRight'))
-      - Number(pressedKeys.has('KeyA') || pressedKeys.has('ArrowLeft'))
-  let dy = Number(pressedKeys.has('KeyS') || pressedKeys.has('ArrowDown'))
-      - Number(pressedKeys.has('KeyW') || pressedKeys.has('ArrowUp'))
-  const point = mouse.value
-  if (point && !selectionStart.value && !dragLast) {
-    dx += Number(point.x > point.width - EDGE_SIZE) - Number(point.x < EDGE_SIZE)
-    dy += Number(point.y > point.height - EDGE_SIZE) - Number(point.y < EDGE_SIZE)
-  }
-  return { dx: Math.sign(dx), dy: Math.sign(dy) }
-}
+// При запуске сценария (и «Заново») камера встаёт на базу группы 1
+const homeView = computed(() => store.getters['game/getHomeView'])
+watch(homeView, (view) => {
+  camera.setView(view.x, view.y)
+}, { immediate: true })
 
 // Игровой цикл: камера + tick для мира
 let animationFrame = 0
@@ -312,10 +244,7 @@ const updateFrame = (time) => {
   // Ограничение delta после неактивной вкладки
   const delta = Math.max(0, Math.min((time - previousTime) / 1000, 0.05))
   previousTime = time
-  const { dx, dy } = getCameraDirection()
-  // Скорость прокрутки на экране не зависит от масштаба
-  const distance = CAMERA_SPEED * delta / zoom.value / (Math.hypot(dx, dy) || 1)
-  moveCamera(dx * distance, dy * distance)
+  camera.update(delta, mouse.value, !selectionStart.value && !dragLast)
   emit('tick', delta)
   animationFrame = requestAnimationFrame(updateFrame)
 }

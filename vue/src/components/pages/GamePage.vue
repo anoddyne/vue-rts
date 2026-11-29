@@ -35,10 +35,23 @@
         />
       </template>
     </GameMap>
+    <div class="game-page__resources">
+      <div v-for="(groupResources, group) in resources" :key="group" class="game-page__resources-group">
+        <span class="game-page__resources-dot" :style="{ background: getGroupColor(Number(group)) }" />
+        <span v-for="(value, key) in groupResources" :key="key" class="game-page__resources-value">
+          {{ RESOURCE_LABELS[key] }}: {{ value }}
+        </span>
+      </div>
+    </div>
     <div v-if="paused" class="game-page__pause">Пауза — пробел, чтобы продолжить</div>
-    <button type="button" class="game-page__pause-toggle" @mousedown.prevent @click="togglePause">
-      {{ paused ? 'Продолжить' : 'Пауза' }}
-    </button>
+    <div class="game-page__buttons">
+      <button type="button" class="game-page__overlay-button" @mousedown.prevent @click="openSaveMenu">
+        Сохранить
+      </button>
+      <button type="button" class="game-page__overlay-button" @mousedown.prevent @click="togglePause">
+        {{ paused ? 'Продолжить' : 'Пауза' }}
+      </button>
+    </div>
     <div v-if="gameOver" class="game-page__gameover">
       <div class="game-page__gameover-card">
         <h2>{{ gameOver.winner ? `Победила ${nationNameOf(gameOver.winner)}` : 'Ничья' }}</h2>
@@ -49,6 +62,7 @@
         </div>
       </div>
     </div>
+    <SaveMenu v-if="saveMenuOpen" @close="closeSaveMenu" />
     <SelectionPanel
       :objects="selected"
       :nations="nations"
@@ -65,8 +79,9 @@ import GameMap from '@/components/game/GameMap.vue'
 import GameUnit from '@/components/game/GameUnit.vue'
 import GameBuilding from '@/components/game/GameBuilding.vue'
 import GameResource from '@/components/game/GameResource.vue'
+import SaveMenu from '@/components/game/SaveMenu.vue'
 import SelectionPanel from '@/components/game/SelectionPanel.vue'
-import { isBuilding, isResource } from '@/game/objects.js'
+import { isBuilding, isResource, getGroupColor, RESOURCE_LABELS } from '@/game/objects.js'
 import { getScenario } from '@/game/scenarios.js'
 
 const route = useRoute()
@@ -78,6 +93,7 @@ const paused = computed(() => store.getters['game/isPaused'])
 const gameOver = computed(() => store.getters['game/getGameOver'])
 const nations = computed(() => store.getters['game/getNations'])
 const scenarioId = computed(() => store.getters['game/getScenarioId'])
+const resources = computed(() => store.getters['game/getResources'])
 const waypointsById = computed(() => {
   const points = {}
   store.getters['game/getElements'].forEach(element => {
@@ -113,18 +129,36 @@ const onBuildHere = ({ type, x, y }) => {
   buildMode.value = null // Выключаем режим стройки после клика
 }
 
-// Сценарий приходит из меню параметром /game?scenario=...
+// Сценарий приходит из меню параметром /game?scenario=..., сохранение — /game?load=0
 const startScenario = (id) => {
   if (typeof id === 'string' && getScenario(id)) store.dispatch('game/start', id)
 }
+const applyRoute = () => {
+  const loadSlot = route.query.load
+  if (loadSlot !== undefined && !Number.isNaN(Number(loadSlot))) {
+    store.dispatch('game/load', Number(loadSlot))
+    return
+  }
+  startScenario(route.query.scenario)
+}
 const restart = () => startScenario(scenarioId.value)
 
-onMounted(() => startScenario(route.query.scenario))
-watch(() => route.query.scenario, (id) => startScenario(id))
+// Меню сохранений ставит игру на паузу, чтобы мир не менялся во время записи слота
+const saveMenuOpen = ref(false)
+const openSaveMenu = () => {
+  if (!paused.value) togglePause()
+  saveMenuOpen.value = true
+}
+const closeSaveMenu = () => {
+  saveMenuOpen.value = false
+}
+
+onMounted(() => applyRoute())
+watch(() => [route.query.scenario, route.query.load], () => applyRoute())
 </script>
 
 <style scoped lang="scss">
-// Общий вид кнопок интерфейса поверх карты: бейдж паузы, кнопка паузы, кнопки оверлея
+// Общий вид кнопок интерфейса поверх карты: бейдж паузы, кнопки паузы и сохранения
 %overlay-button {
   padding: 6px 18px;
   border: 1px solid #66805b;
@@ -138,6 +172,38 @@ watch(() => route.query.scenario, (id) => startScenario(id))
   flex-direction: column;
 }
 
+.game-page__resources {
+  position: absolute;
+  top: 16px;
+  left: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px 12px;
+  border: 1px solid #66805b;
+  background: rgba(27, 39, 25, 0.9);
+  color: #f0f4e7;
+  font-size: 13px;
+  pointer-events: none;
+}
+
+.game-page__resources-group {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+
+.game-page__resources-dot {
+  flex-shrink: 0;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+}
+
+.game-page__resources-value {
+  white-space: nowrap;
+}
+
 .game-page__pause {
   @extend %overlay-button;
 
@@ -149,12 +215,17 @@ watch(() => route.query.scenario, (id) => startScenario(id))
   pointer-events: none;
 }
 
-.game-page__pause-toggle {
-  @extend %overlay-button;
-
+.game-page__buttons {
   position: absolute;
   top: 16px;
   right: 16px;
+  display: flex;
+  gap: 8px;
+}
+
+.game-page__overlay-button {
+  @extend %overlay-button;
+
   background: rgba(27, 39, 25, 0.9);
   cursor: pointer;
 

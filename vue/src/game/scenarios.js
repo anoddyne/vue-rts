@@ -1,8 +1,11 @@
-// Подготовленные сценарии: расстановка зданий и юнитов по группам.
-// Объект задается строкой [kind, TYPE_KEY, x, y, group]. Запуск сценария пересоздаёт состояние модуля game.
+// Подготовленные и пользовательские сценарии. Объект задается строкой
+// [kind, TYPE_KEY, x, y, group] (у месторождений вместо группы — начальный запас).
+// Запуск сценария пересоздаёт состояние модуля game.
 import { createMap, worldToScreen } from './map.js'
-import { UNIT_TYPES, BUILDING_TYPES, createUnit, createBuilding, createResource } from './objects.js'
+import { GRID_SIZE, createTerrain, decodeTerrain } from './terrain.js'
+import { UNIT_TYPES, BUILDING_TYPES, RESOURCE_TYPES, createUnit, createBuilding, createResource } from './objects.js'
 import { createNation, createRelations } from './nations.js'
+import { getCustomScenario } from './customScenarios.js'
 
 export const SCENARIOS = [
   {
@@ -139,49 +142,111 @@ SCENARIOS.push({
   objects: createCircleOfGroups(6, 900),
 })
 
+// Сценарий ищется сначала среди подготовленных, затем среди кастомных из редактора
 export const getScenario = (id) => SCENARIOS.find(scenario => scenario.id === id)
+  ?? (typeof id === 'string' ? getCustomScenario(id) : null)
 
-// Начальное состояние модуля game для сценария
-export const createScenarioState = (id) => {
-  const scenario = getScenario(id) ?? SCENARIOS[0]
-  const elements = scenario.objects.map(([kind, type, x, y, group]) => kind === 'unit'
-    ? createUnit(UNIT_TYPES[type], x, y, group)
-    : createBuilding(BUILDING_TYPES[type], x, y, group))
-  const groups = new Set(elements.map(element => element.group))
-  const economy = elements.filter(element => element.type === BUILDING_TYPES.TOWN_CENTER)
-    .flatMap(({ x, y, group }) => {
-      const direction = x < 0 ? 1 : -1
-      const side = y < 0 ? -1 : 1
-      return [
-        createBuilding(BUILDING_TYPES.WAREHOUSE, x + direction * 200, y + side * 165, group),
-        createResource('wood', x + direction * 330, y + side * 130),
-        createResource('stone', x + direction * 330, y + side * 200),
-        createResource('ore', x + direction * 400, y + side * 130),
-        createResource('gold', x + direction * 400, y + side * 200, scenario.goldDepositStock),
-      ]
-    })
-  // Нации: объявленные в сценарии, либо выведенные из групп на карте
+// Строка объекта сценария → объект мира. Неизвестный тип пропускается (сценарий мог быть
+// сохранён другой версией игры). Пятый элемент строки: у юнитов и зданий — группа,
+// у месторождений — начальный запас (по умолчанию — запас типа).
+export const createScenarioElement = ([kind, typeKey, x, y, extra]) => {
+  if (kind === 'unit' && UNIT_TYPES[typeKey]) return createUnit(UNIT_TYPES[typeKey], x, y, extra)
+  if (kind === 'building' && BUILDING_TYPES[typeKey]) return createBuilding(BUILDING_TYPES[typeKey], x, y, extra)
+  if (kind === 'resource' && RESOURCE_TYPES[typeKey]) return createResource(typeKey, x, y, extra)
+  return null
+}
+
+export const createScenarioElements = (rows) => rows
+  .map(createScenarioElement)
+  .filter(Boolean)
+
+// Начальные ресурсы групп: у каждой группы с объектами — свой набор, отсутствующим в
+// конфигурации группам — нули
+export const createScenarioResources = (config = {}, groups) => Object.fromEntries(
+  [...groups].map(group => [group, { gold: 0, wood: 0, food: 0, ...config[group] }]),
+)
+
+// Экономическая обстановка встроенных сценариев: вокруг каждого городского центра —
+// склад своей нации и четыре месторождения. В кастомных сценариях из редактора склады
+// и месторождения автор расставляет сам.
+const createEconomyElements = (elements, scenario) => elements
+  .filter(element => element.type === BUILDING_TYPES.TOWN_CENTER)
+  .flatMap(({ x, y, group }) => {
+    const direction = x < 0 ? 1 : -1
+    const side = y < 0 ? -1 : 1
+    return [
+      createBuilding(BUILDING_TYPES.WAREHOUSE, x + direction * 200, y + side * 165, group),
+      createResource('wood', x + direction * 330, y + side * 130),
+      createResource('stone', x + direction * 330, y + side * 200),
+      createResource('ore', x + direction * 400, y + side * 130),
+      createResource('gold', x + direction * 400, y + side * 200, scenario.goldDepositStock),
+    ]
+  })
+
+// Нации и дипломатия сценария: нации объявлены в нём либо выведены из групп на карте,
+// отношения по умолчанию — каждая пара «враги» (сценарий может переопределить пары);
+// плюс режим победы и золото наций
+const createScenarioPolitics = (scenario, groups) => {
   const nations = (scenario.nations?.length ? scenario.nations : [...groups].map(id => ({ id, name: `Нация ${id}` })))
     .map(nation => createNation(nation.id, nation.name))
   return {
-    map: createMap(3200, 2400, 40),
-    scenarioId: scenario.id,
-    // Сколько групп было на карте при запуске; конец игры проверяется только если их было несколько
-    startedGroups: groups.size,
-    // Нации и отношения между ними: по умолчанию каждая пара — «враги»
     nations,
-    relations: createRelations(nations.map(nation => nation.id)),
+    relations: { ...createRelations(nations.map(nation => nation.id)), ...(scenario.relations ?? {}) },
     // Режим победы сценария (destruction/extermination/economy) и порог золота для economy
     victory: scenario.victory ?? { mode: 'destruction' },
     // Накопленное золото наций (наполняется доставкой ресурсов)
     gold: {},
+  }
+}
+
+const createCustomState = (scenario) => {
+  const map = {
+    width: scenario.n * scenario.gridSize,
+    height: scenario.n * scenario.gridSize,
+    gridSize: scenario.gridSize,
+    terrain: decodeTerrain(scenario.terrain.codes, scenario.terrain.cols, scenario.terrain.rows),
+  }
+  const elements = createScenarioElements(scenario.objects)
+  const groups = new Set(elements.filter(element => element.group).map(element => element.group))
+  return {
+    map,
+    scenarioId: scenario.id,
+    scenarioName: scenario.name,
+    startedGroups: groups.size,
+    ...createScenarioPolitics(scenario, groups),
     // Точка экрана, на которую камера встаёт при запуске сценария — центр базы группы 1
-    homeView: createHomeView(elements, 40),
+    homeView: createHomeView(elements, map.gridSize),
+    elements,
+    events: [],
+    selectedIds: [],
+    paused: false,
+    gameOver: null,
+    resources: createScenarioResources(scenario.resources, groups),
+  }
+}
+
+// Начальное состояние модуля game для сценария
+export const createScenarioState = (id) => {
+  const scenario = getScenario(id) ?? SCENARIOS[0]
+  if (scenario.custom) return createCustomState(scenario)
+  const elements = createScenarioElements(scenario.objects)
+  const groups = new Set(elements.filter(element => element.group).map(element => element.group))
+  const economy = createEconomyElements(elements, scenario)
+  return {
+    map: createMap(3200, 2400, GRID_SIZE),
+    scenarioId: scenario.id,
+    scenarioName: scenario.name,
+    // Сколько групп было на карте при запуске; конец игры проверяется только если их было несколько
+    startedGroups: groups.size,
+    ...createScenarioPolitics(scenario, groups),
+    // Точка экрана, на которую камера встаёт при запуске сценария — центр базы группы 1
+    homeView: createHomeView(elements, GRID_SIZE),
     elements: [...elements, ...economy],
     events: [],
     selectedIds: [],
     paused: false,
     gameOver: null,
+    resources: createScenarioResources({}, groups),
   }
 }
 
@@ -194,3 +259,8 @@ const createHomeView = (elements, gridSize) => {
   const y = source.reduce((sum, element) => sum + element.y, 0) / source.length
   return worldToScreen(x, y, gridSize)
 }
+
+// Местность сохранённого сценария: коды декодируются в сетку клеток
+export const restoreScenarioTerrain = (scenario) => scenario.terrain
+  ? decodeTerrain(scenario.terrain.codes, scenario.terrain.cols, scenario.terrain.rows)
+  : createTerrain(scenario.n, scenario.n)
