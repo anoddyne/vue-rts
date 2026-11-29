@@ -91,6 +91,15 @@
         </g>
       </g>
       <HealthBar :health="unit.health" :max-health="unit.type.maxHealth" :y="-body.height - unit.type.radius * 1.8" :width="24" />
+      <!-- Груз носильщика: заполняется при добыче и виден полным — по нему видно, что юнит несёт ресурсы -->
+      <HealthBar
+          v-if="unit.type.carryCapacity && unit.cargo > 0"
+          :health="unit.cargo"
+          :max-health="unit.type.carryCapacity"
+          :y="-body.height - unit.type.radius * 1.8 - 8"
+          :width="18"
+          show-when-full
+      />
     </g>
   </g>
 </template>

@@ -54,41 +54,44 @@ const nationUnitCount = (state, group) => state.elements
 // - destruction (по умолчанию): осталась одна нация — все вражеские персонажи и здания уничтожены
 // - extermination: у всех вражеских наций не осталось персонажей; поражение — у нации игрока
 //   не осталось юнитов (побеждает враг с наибольшим отрядом)
-// - economy: нация игрока накопила goal золота
+// - economy: первая нация, накопившая goal золота; поражение — то же, что в уничтожении
 const detectGameOver = (state) => {
   if (state.gameOver) return null
   const mode = state.victory?.mode ?? 'destruction'
 
+  const nationIds = state.nations.map(nation => nation.id)
+  const hasUnits = (group) => nationUnitCount(state, group) > 0
+  const hasAnything = (group) => state.elements.some(element => element.group === group)
+  const enemies = nationIds.filter(id => id !== PLAYER_NATION_ID
+    && (state.relations[relationKey(PLAYER_NATION_ID, id)] ?? DEFAULT_RELATION) === 'enemy')
+  // Поражение: у нации игрока не осталось юнитов — побеждает враг с наибольшим отрядом
+  const defeat = () => {
+    const survivors = enemies.filter(hasUnits)
+    return { winner: survivors.sort((a, b) => nationUnitCount(state, b) - nationUnitCount(state, a))[0] ?? null }
+  }
+
+  // Экономика: побеждает первая нация, добравшаяся до цели; у игрока не осталось
+  // юнитов — поражение, иначе игра не завершилась бы никогда
   if (mode === 'economy') {
-    return (state.gold[PLAYER_NATION_ID] ?? 0) >= (state.victory?.goal ?? Infinity)
-      ? { winner: PLAYER_NATION_ID }
-      : null
+    const goal = state.victory?.goal ?? Infinity
+    const winner = nationIds.find(id => (state.gold[id] ?? 0) >= goal)
+    if (winner) return { winner }
+    if (state.startedGroups >= 2 && !hasUnits(PLAYER_NATION_ID)) return defeat()
+    return null
   }
 
   if (state.startedGroups < 2) return null
 
-  const nationIds = state.nations.map(nation => nation.id)
-  const hasUnits = (group) => nationUnitCount(state, group) > 0
-  const hasAnything = (group) => state.elements.some(element => element.group === group)
-  const alive = nationIds.filter(hasAnything)
-
   // Разрушение: осталась одна нация — она и победила
+  const alive = nationIds.filter(hasAnything)
   if (mode === 'destruction') {
     if (alive.length <= 1) return { winner: alive[0] ?? null }
     return null
   }
 
   // Уничтожение: у всех вражеских наций не осталось персонажей
-  const enemies = nationIds.filter(id => id !== PLAYER_NATION_ID
-    && (state.relations[relationKey(PLAYER_NATION_ID, id)] ?? DEFAULT_RELATION) === 'enemy')
   if (enemies.length && enemies.every(id => !hasUnits(id))) return { winner: PLAYER_NATION_ID }
-
-  // Поражение: у нации игрока не осталось юнитов — побеждает враг с наибольшим отрядом
-  if (!hasUnits(PLAYER_NATION_ID)) {
-    const survivors = enemies.filter(hasUnits)
-    const strongest = survivors.sort((a, b) => nationUnitCount(state, b) - nationUnitCount(state, a))[0]
-    return { winner: strongest ?? null }
-  }
+  if (!hasUnits(PLAYER_NATION_ID)) return defeat()
   return null
 }
 
