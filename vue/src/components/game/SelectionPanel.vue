@@ -11,11 +11,7 @@
         </div>
         <div class="selection-panel__diplomacy">
           <span>Дипломатия:</span>
-          <div
-              v-for="nation in otherNations"
-              :key="nation.id"
-              class="selection-panel__nation"
-          >
+          <div v-for="nation in otherNations" :key="nation.id" class="selection-panel__nation">
             <span>{{ nation.name }} - {{ relationLabel(nation.id) }}</span>
             <button @mousedown.prevent @click="diplomacyAction(nation.id)">
               {{ relationWith(nation.id) === 'ally' ? 'Объявить врагом' : 'Предложить союз' }}
@@ -36,37 +32,63 @@
             {{ RESOURCE_TYPES[key].material }}: {{ amount }}
           </div>
         </div>
-        <div v-if="objects[0].type.carryCapacity">
-          Груз: {{ objects[0].cargo }} / {{ objects[0].type.carryCapacity }}
-          <span v-if="objects[0].cargoType">({{ RESOURCE_TYPES[objects[0].cargoType].material }})</span>
+
+        <!-- Характеристики персонажа-добытчика -->
+        <template v-if="objects[0].type.canGather">
+          <div>
+            Вместимость: {{ objects[0].type.carryCapacity }} ед.
+          </div>
+
+          <div>
+            Груз: {{ objects[0].cargo }} / {{ objects[0].type.carryCapacity }}
+            <span v-if="objects[0].cargoType">
+              ({{ RESOURCE_TYPES[objects[0].cargoType].material }})
+            </span>
+          </div>
+
+          <div>
+            Скорость добычи:
+            {{ objects[0].type.gatherAmount / objects[0].type.gatherInterval }} ед./с
+          </div>
+
+          <div>
+            Ресурсы:
+            {{objects[0].type.gatherResources
+              .map(key => RESOURCE_TYPES[key].material.toLowerCase())
+              .join(', ')}}
+          </div>
+        </template>
+
+        <!-- Скорость передвижения остальных персонажей -->
+        <div v-if="objects[0].type.speed && !objects[0].type.canGather">
+          Скорость: {{ objects[0].type.speed }}
         </div>
-        <div v-if="objects[0].type.speed">Скорость: {{ objects[0].type.speed }}</div>
+
+        <!-- Характеристики атаки -->
         <div v-if="objects[0].type.attack">
           {{ objects[0].type.attack.mode === 'ranged' ? 'Дальний бой' : 'Ближний бой' }}:
-          {{ objects[0].type.attack.damage }} урона раз в {{ objects[0].type.attack.interval }} с
+          {{ objects[0].type.attack.damage }} урона раз в
+          {{ objects[0].type.attack.interval }} с
           · Дальность: {{ objects[0].type.attack.range }}
         </div>
-        <!-- Сила и скорость передвижения (только для юнитов) -->
-        <div v-if="objects[0].kind === 'unit'">Сила: {{ objects[0].type.strength }}</div>
 
-        <div>Позиция: {{ Math.round(objects[0].x) }}, {{ Math.round(objects[0].y) }}</div>
+        <!-- Сила персонажа -->
+        <div v-if="objects[0].kind === 'unit'">
+          Сила: {{ objects[0].type.strength }}
+        </div>
+
+        <!-- Координаты остальных объектов -->
+        <div v-if="!objects[0].type.canGather">
+          Позиция: {{ Math.round(objects[0].x) }}, {{ Math.round(objects[0].y) }}
+        </div>
 
         <!-- Кнопка самоуничтожения. Показывается только для юнитов. -->
-        <button
-          v-if="objects[0].kind === 'unit'"
-          class="btn-destroy"
-          @click="handleSelfDestruct(objects[0].id)"
-        >
+        <button v-if="objects[0].kind === 'unit'" class="btn-destroy" @click="handleSelfDestruct(objects[0].id)">
           Самоуничтожиться
         </button>
         <div v-if="objects[0].type.spawns?.length" class="selection-panel__spawn">
-          <button
-              v-for="key in objects[0].type.spawns"
-              :key="key"
-              type="button"
-              @mousedown.prevent
-              @click="emit('spawn', { buildingId: objects[0].id, unitType: key })"
-          >
+          <button v-for="key in objects[0].type.spawns" :key="key" type="button" @mousedown.prevent
+            @click="emit('spawn', { buildingId: objects[0].id, unitType: key })">
             {{ UNIT_TYPES[key].name }}
           </button>
         </div>
@@ -211,6 +233,7 @@ const counts = computed(() => props.objects.reduce((result, object) => {
     }
   }
 }
+
 // Стили для красной кнопки самоуничтожения
 .btn-destroy {
   margin-top: 8px;

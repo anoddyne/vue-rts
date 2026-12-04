@@ -11,7 +11,30 @@ export const OBJECT_KINDS = {
 // strength — сила персонажа (добавленная характеристика).
 export const UNIT_TYPES = {
   // Сила 3: слабый юнит
-  VILLAGER: { appearance: 'villager', name: 'Крестьянин', speed: 70, radius: 9, maxHealth: 25, strength: 3, carryCapacity: 10, color: '#ffd376', attack: { mode: 'melee', damage: 3, interval: 2, range: 6 } },
+  VILLAGER: {
+    appearance: 'villager',
+    name: 'Крестьянин',
+    speed: 70,
+    radius: 9,
+    maxHealth: 25,
+    strength: 3,
+    color: '#ffd376',
+
+    // Характеристики добытчика
+    canGather: true,
+    carryCapacity: 10,
+    gatherInterval: 1,
+    gatherAmount: 1,
+    workRange: 12,
+    gatherResources: ['wood', 'stone', 'ore', 'gold'],
+
+    attack: {
+      mode: 'melee',
+      damage: 3,
+      interval: 2,
+      range: 6
+    }
+  },
   // Сила 12: сильный боевой юнит
   MILITIA: { appearance: 'militia', name: 'Ополченец', speed: 95, radius: 10, maxHealth: 40, strength: 12, color: '#e07b5a', attack: { mode: 'melee', damage: 6, interval: 1.5, range: 6 } },
   // Сила 7: средний юнит
