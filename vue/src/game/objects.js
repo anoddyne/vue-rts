@@ -37,8 +37,6 @@ export const UNIT_TYPES = {
     }
   },
   // Сила 12: сильный боевой юнит
-  
-  // Сила 12: сильный боевой юнит
   MILITIA: {
     appearance: 'militia',
     name: 'Ополченец',

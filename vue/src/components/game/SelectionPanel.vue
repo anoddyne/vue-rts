@@ -106,11 +106,11 @@
         <button v-if="objects[0].kind === 'unit'" class="btn-destroy" @click="handleSelfDestruct(objects[0].id)">
           Самоуничтожиться
         </button>
-        <div v-if="objects[0].type.spawns?.length" class="selection-panel__spawn">
-          <button v-for="key in objects[0].type.spawns" :key="key" type="button" @mousedown.prevent
-            @click="emit('spawn', { buildingId: objects[0].id, unitType: key })">
-            {{ UNIT_TYPES[key].name }}
-          </button>
+        <div v-if="objects[0].type.storesResources">
+          <b>Содержимое склада:</b>
+          <div v-for="(amount, key) in objects[0].storedResources" :key="key">
+            {{ RESOURCE_TYPES[key].material }}: {{ amount }} ед.
+          </div>
         </div>
       </template>
       <template v-else>

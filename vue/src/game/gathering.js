@@ -2,8 +2,6 @@ import { getContact, isResource, MOVE_RESULT, stepToward } from './objects.js'
 import { findPath, isPathClear, isPathClearAhead } from './pathfinding.js'
 import { recordGatheredResource } from './statistics.js'
 
-//const WORK_RANGE = 12
-//const GATHER_INTERVAL = 1
 const ROUTE_RETRY_INTERVAL = 0.5
 
 const findRoute = (unit, target, buildings, map) => {
