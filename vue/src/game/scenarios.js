@@ -37,12 +37,15 @@ export const SCENARIOS = [
       ['unit', 'MILITIA', 560, -20, 2],
       ['unit', 'ARCHER', 600, 40, 2],
       // Группа 3 — снизу
+      ['building', 'TOWN_CENTER', 400, 600, 3],
       ['building', 'HOUSE', -200, 600, 3],
       ['building', 'BARRACKS', 80, 640, 3],
+      ['unit', 'VILLAGER', 350, 400, 3],
       ['unit', 'MILITIA', -60, 480, 3],
       ['unit', 'ARCHER', 0, 480, 3],
       ['unit', 'SCOUT', 60, 480, 3],
       ['unit', 'SCOUT', 120, 480, 3],
+
     ],
   },
   {

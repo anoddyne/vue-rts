@@ -1,73 +1,55 @@
 <template>
   <div class="game-page">
-    <GameMap
-        :build-mode="buildMode"
-        @build-here="onBuildHere"
-        @tick="delta => store.dispatch('game/tick', delta)"
-        @background-click="clearSelection"
-        @cancel="clearSelection"
-        @select-area="area => store.dispatch('game/selectArea', area)"
-        @command="point => store.dispatch('game/commandSelected', point)"
-        @toggle-pause="togglePause"
-    >
+    <GameMap :build-mode="buildMode" @build-here="onBuildHere" @tick="delta => store.dispatch('game/tick', delta)"
+      @background-click="clearSelection" @cancel="clearSelection"
+      @select-area="area => store.dispatch('game/selectArea', area)"
+      @command="point => store.dispatch('game/commandSelected', point)" @toggle-pause="togglePause">
       <template v-for="object in objects" :key="object.id">
-        <GameBuilding
-            v-if="isBuilding(object)"
-            :building="object"
-            :grid-size="map.gridSize"
-            :selected="isSelected(object.id)"
-            @select="event => select(object.id, event)"
-        />
-        <GameResource
-            v-else-if="isResource(object)"
-            :resource="object"
-            :grid-size="map.gridSize"
-            :selected="isSelected(object.id)"
-            @select="event => select(object.id, event)"
-        />
-        <GameUnit
-            v-else
-            :unit="object"
-            :grid-size="map.gridSize"
-            :selected="isSelected(object.id)"
-            :waypoints="waypointsById[object.id] || []"
-            @select="event => select(object.id, event)"
-        />
+        <GameBuilding v-if="isBuilding(object)" :building="object" :grid-size="map.gridSize"
+          :selected="isSelected(object.id)" @select="event => select(object.id, event)" />
+        <GameResource v-else-if="isResource(object)" :resource="object" :grid-size="map.gridSize"
+          :selected="isSelected(object.id)" @select="event => select(object.id, event)" />
+        <GameUnit v-else :unit="object" :grid-size="map.gridSize" :selected="isSelected(object.id)"
+          :waypoints="waypointsById[object.id] || []" @select="event => select(object.id, event)" />
       </template>
     </GameMap>
+
     <div class="game-page__resources">
       <div v-for="(groupResources, group) in resources" :key="group" class="game-page__resources-group">
         <span class="game-page__resources-dot" :style="{ background: getGroupColor(Number(group)) }" />
+
+        <span class="game-page__resources-name">
+          {{ nationNameOf(Number(group)) }}
+        </span>
+
         <span v-for="(value, key) in groupResources" :key="key" class="game-page__resources-value">
-          {{ RESOURCE_LABELS[key] }}: {{ value }}
+          {{ RESOURCE_TYPES[key].material }}: {{ value }}
         </span>
       </div>
     </div>
-    <div v-if="paused" class="game-page__pause">Пауза — пробел, чтобы продолжить</div>
-    <div class="game-page__buttons">
-      <button type="button" class="game-page__overlay-button" @mousedown.prevent @click="openSaveMenu">
-        Сохранить
-      </button>
-      <button type="button" class="game-page__overlay-button" @mousedown.prevent @click="togglePause">
-        {{ paused ? 'Продолжить' : 'Пауза' }}
-      </button>
-    </div>
-    <div v-if="gameOver" class="game-page__gameover">
-      <div class="game-page__gameover-card">
-        <h2>{{ gameOver.winner ? `Победила ${nationNameOf(gameOver.winner)}` : 'Ничья' }}</h2>
-        <p>На карте остались объекты только одной группы.</p>
-        <div class="game-page__gameover-actions">
-          <button type="button" @click="restart">Заново</button>
-          <RouterLink :to="{ name: $routes.INDEX }">В меню</RouterLink>
-        </div>
+
+  <div v-if="paused" class="game-page__pause">Пауза — пробел, чтобы продолжить</div>
+  <div class="game-page__buttons">
+    <button type="button" class="game-page__overlay-button" @mousedown.prevent @click="openSaveMenu">
+      Сохранить
+    </button>
+    <button type="button" class="game-page__overlay-button" @mousedown.prevent @click="togglePause">
+      {{ paused ? 'Продолжить' : 'Пауза' }}
+    </button>
+  </div>
+  <div v-if="gameOver" class="game-page__gameover">
+    <div class="game-page__gameover-card">
+      <h2>{{ gameOver.winner ? `Победила ${nationNameOf(gameOver.winner)}` : 'Ничья' }}</h2>
+      <p>На карте остались объекты только одной группы.</p>
+      <div class="game-page__gameover-actions">
+        <button type="button" @click="restart">Заново</button>
+        <RouterLink :to="{ name: $routes.INDEX }">В меню</RouterLink>
       </div>
     </div>
-    <SaveMenu v-if="saveMenuOpen" @close="closeSaveMenu" />
-    <SelectionPanel
-      :objects="selected"
-      :nations="nations"
-      @spawn="payload => store.dispatch('game/spawn', payload)"
-      @start-build="startBuildingMode" />
+  </div>
+  <SaveMenu v-if="saveMenuOpen" @close="closeSaveMenu" />
+  <SelectionPanel :objects="selected" :nations="nations" @spawn="payload => store.dispatch('game/spawn', payload)"
+    @start-build="startBuildingMode" />
   </div>
 </template>
 
@@ -81,7 +63,7 @@ import GameBuilding from '@/components/game/GameBuilding.vue'
 import GameResource from '@/components/game/GameResource.vue'
 import SaveMenu from '@/components/game/SaveMenu.vue'
 import SelectionPanel from '@/components/game/SelectionPanel.vue'
-import { isBuilding, isResource, getGroupColor, RESOURCE_LABELS } from '@/game/objects.js'
+import { isBuilding, isResource, getGroupColor, RESOURCE_TYPES } from '@/game/objects.js'
 import { getScenario } from '@/game/scenarios.js'
 
 const route = useRoute()
@@ -93,7 +75,19 @@ const paused = computed(() => store.getters['game/isPaused'])
 const gameOver = computed(() => store.getters['game/getGameOver'])
 const nations = computed(() => store.getters['game/getNations'])
 const scenarioId = computed(() => store.getters['game/getScenarioId'])
-const resources = computed(() => store.getters['game/getResources'])
+
+// Текущие запасы ресурсов на всех складах каждой нации
+const resources = computed(() => {
+  const result = {}
+
+  for (const nation of nations.value) {
+    result[nation.id] =
+      store.getters['game/getNationResources'](nation.id)
+  }
+
+  return result
+})
+
 const waypointsById = computed(() => {
   const points = {}
   store.getters['game/getElements'].forEach(element => {
@@ -198,6 +192,11 @@ watch(() => [route.query.scenario, route.query.load], () => applyRoute())
   width: 10px;
   height: 10px;
   border-radius: 50%;
+}
+
+.game-page__resources-name {
+  min-width: 100px;
+  font-weight: 600;
 }
 
 .game-page__resources-value {

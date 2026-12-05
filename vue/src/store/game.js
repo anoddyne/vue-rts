@@ -21,6 +21,7 @@ const MUTATIONS = {
   SET_SELECTED: 'SET_SELECTED',
   SET_EVENTS: 'SET_EVENTS',
   ADD_ELEMENT: 'ADD_ELEMENT',
+  CREATE_PAID_ELEMENT: 'CREATE_PAID_ELEMENT',
   SET_PAUSED: 'SET_PAUSED',
   SET_GAME_OVER: 'SET_GAME_OVER',
   SET_RELATION: 'SET_RELATION',
@@ -28,6 +29,70 @@ const MUTATIONS = {
   START: 'START',
   RESTORE: 'RESTORE',
   TICK: 'TICK',
+}
+
+// Получение действующих складов определённой нации
+const getNationWarehouses = (elements, nationId) => {
+  return elements.filter(element =>
+    isBuilding(element) &&
+    element.type.storesResources &&
+    element.group === nationId &&
+    element.health > 0
+  )
+}
+
+// Подсчёт всех доступных ресурсов на складах нации
+const getNationResources = (elements, nationId) => {
+  const resources = {
+    wood: 0,
+    stone: 0,
+    ore: 0,
+    gold: 0,
+  }
+
+  const warehouses = getNationWarehouses(elements, nationId)
+
+  for (const warehouse of warehouses) {
+    for (const key of Object.keys(resources)) {
+      resources[key] += warehouse.storedResources[key] ?? 0
+    }
+  }
+
+  return resources
+}
+
+// Проверка достаточности ресурсов
+const canAfford = (elements, nationId, cost) => {
+  if (!cost) return false
+
+  const resources = getNationResources(elements, nationId)
+
+  return Object.entries(cost).every(
+    ([key, amount]) => (resources[key] ?? 0) >= amount
+  )
+}
+
+// Списание ресурсов со складов нации
+const spendResources = (elements, nationId, cost) => {
+  if (!canAfford(elements, nationId, cost)) return false
+
+  const warehouses = getNationWarehouses(elements, nationId)
+
+  for (const [key, amount] of Object.entries(cost)) {
+    let remaining = amount
+
+    for (const warehouse of warehouses) {
+      if (remaining <= 0) break
+
+      const available = warehouse.storedResources[key] ?? 0
+      const spent = Math.min(available, remaining)
+
+      warehouse.storedResources[key] = available - spent
+      remaining -= spent
+    }
+  }
+
+  return true
 }
 
 const FORMATION_SPACING = 24
@@ -97,7 +162,7 @@ const detectGameOver = (state) => {
 
 export default {
   namespaced: true,
-  state () {
+  state() {
     return createScenarioState('sandbox')
   },
   getters: {
@@ -143,6 +208,12 @@ export default {
     getScenarioId: (state) => state.scenarioId,
     // Начальные (и текущие) ресурсы групп: { [group]: { gold, wood, food } }
     getResources: (state) => state.resources,
+    // Доступные ресурсы на складах конкретной нации
+    getNationResources: (state) => (nationId) =>
+      getNationResources(state.elements, nationId),
+    // Проверка возможности создания объекта за ресурсы
+    canAfford: (state) => (nationId, cost) =>
+      canAfford(state.elements, nationId, cost),
     getScenarioName: (state) => state.scenarioName,
     // Куда встаёт камера при запуске сценария
     getHomeView: (state) => state.homeView,
@@ -156,6 +227,12 @@ export default {
     },
     [MUTATIONS.ADD_ELEMENT]: (state, element) => {
       state.elements.push(element)
+    },
+    // Создание объекта с оплатой ресурсами
+    [MUTATIONS.CREATE_PAID_ELEMENT]: (state, { element, cost }) => {
+      if (spendResources(state.elements, element.group, cost)) {
+        state.elements.push(element)
+      }
     },
     [MUTATIONS.SET_PAUSED]: (state, paused) => {
       state.paused = paused
@@ -239,13 +316,19 @@ export default {
       store.commit(MUTATIONS.SET_SELECTED, additive
         ? [...new Set([...store.state.selectedIds, ...ids])]
         : ids)
-      },
+    },
     build: (store, { buildingType, x, y }) => {
       if (store.state.gameOver) return
       const { map } = store.state
 
       const type = BUILDING_TYPES[buildingType]
       if (!type) return
+
+      // Проверка достаточности ресурсов для строительства
+      if (!canAfford(store.state.elements, PLAYER_NATION_ID, type.cost)) {
+        console.warn('Недостаточно ресурсов для строительства!')
+        return
+      }
 
       // Проверка на воду
       const halfSize = type.size / 2
@@ -270,8 +353,13 @@ export default {
         return
       }
 
-      const newBuilding = createBuilding(type, x, y, 1) // 1 - это группа игрока
-      store.commit(MUTATIONS.ADD_ELEMENT, newBuilding)
+      const newBuilding = createBuilding(type, x, y, PLAYER_NATION_ID)
+
+      // Строительство здания со списанием ресурсов
+      store.commit(MUTATIONS.CREATE_PAID_ELEMENT, {
+        element: newBuilding,
+        cost: type.cost,
+      })
 
     },
 
@@ -364,15 +452,42 @@ export default {
       if (nationId === PLAYER_NATION_ID || store.state.gameOver) return
       store.commit(MUTATIONS.SET_RELATION, { a: PLAYER_NATION_ID, b: nationId, relation: 'enemy' })
     },
+
     spawn: (store, { buildingId, unitType }) => {
       if (store.state.gameOver) return
       const building = store.state.elements.find(element => element.id === buildingId)
-      if (!building || !isBuilding(building) || !building.type.spawns.includes(unitType)) return
+      if (!building || !isBuilding(building) ||
+        !building.type.spawns.includes(unitType)) 
+        return
       const type = UNIT_TYPES[unitType]
-      const point = findSpawnPoint(building, type, store.state.elements, store.state.map)
+      if (!type) return
+      // Проверка ресурсов нации, которой принадлежит здание
+      if (!canAfford(store.state.elements, building.group, type.cost)) {
+        console.warn('Недостаточно ресурсов для создания персонажа!')
+        return
+      }
+      // Поиск свободного места для персонажа
+      const point = findSpawnPoint(
+        building,
+        type,
+        store.state.elements,
+        store.state.map
+      )
       if (!point) return
-      store.commit(MUTATIONS.ADD_ELEMENT, createUnit(type, point.x, point.y, building.group))
+      // Создание персонажа
+      const newUnit = createUnit(
+        type,
+        point.x,
+        point.y,
+        building.group
+      )
+      // Добавление персонажа со списанием ресурсов
+      store.commit(MUTATIONS.CREATE_PAID_ELEMENT, {
+        element: newUnit,
+        cost: type.cost,
+      })
     },
+
     // Пауза и конец игры останавливают мир; камера при этом продолжает работать
     tick: (store, delta) => {
       if (store.state.paused || store.state.gameOver) return
