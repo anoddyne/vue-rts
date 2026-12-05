@@ -123,6 +123,7 @@ export const serializeGame = (state) => ({
   startedGroups: state.startedGroups,
   homeView: state.homeView,
   resources: state.resources,
+  fog: { explored: state.fog.explored, buildings: state.fog.buildings },
   selectedIds: state.selectedIds,
   paused: state.paused,
   gameOver: state.gameOver,
@@ -156,7 +157,7 @@ export const deserializeGame = (snapshot) => {
     terrain: decodeTerrain(snapshot.map.terrain.codes, snapshot.map.terrain.cols, snapshot.map.terrain.rows),
   }
   // Счётчики id продолжаются с максимумов: новые объекты и события не переиспользуют старые id
-  setNextElementId(elements.reduce((max, element) => Math.max(max, element.id), 0) + 1)
+  setNextElementId([...elements, ...Object.values(snapshot.fog?.buildings ?? {})].reduce((max, element) => Math.max(max, element.id), 0) + 1)
   setNextEventIds(
     events.reduce((max, event) => Math.max(max, event.id), 0) + 1,
     events.reduce((max, event) => Math.max(max, event.linkId), 0) + 1,
@@ -177,5 +178,6 @@ export const deserializeGame = (snapshot) => {
     paused: snapshot.paused,
     gameOver: snapshot.gameOver,
     resources: snapshot.resources,
+    fog: snapshot.fog,
   }
 }

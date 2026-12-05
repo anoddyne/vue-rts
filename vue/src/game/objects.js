@@ -35,6 +35,7 @@ export const BUILDING_TYPES = {
   HOUSE: { name: 'Дом', size: 80, height: 28, maxHealth: 550, color: '#c9a678', spawns: [] },
   BARRACKS: { name: 'Казармы', size: 120, height: 36, maxHealth: 1200, color: '#9c7b55', spawns: ['MILITIA', 'SCOUT', 'ARCHER'] },
   TOWER: { name: 'Башня', size: 160, height: 40, maxHealth: 800, color: '#7a8a9c', spawns: [] },
+  MARKET: { name: 'Рынок', size: 120, height: 32, maxHealth: 800, color: '#b88b49', spawns: [], tradesResources: true },
   WAREHOUSE: { name: 'Склад', size: 80, height: 28, maxHealth: 550, color: '#887552', spawns: [], storesResources: true },
 }
 
