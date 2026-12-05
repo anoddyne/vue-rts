@@ -1,13 +1,12 @@
 import { getContact, isResource, MOVE_RESULT, stepToward } from './objects.js'
 import { findPath, isPathClear, isPathClearAhead } from './pathfinding.js'
+import { recordGatheredResource } from './statistics.js'
 
-const WORK_RANGE = 12
-const GATHER_INTERVAL = 1
 const ROUTE_RETRY_INTERVAL = 0.5
 
 const findRoute = (unit, target, buildings, map) => {
   const radius = isResource(target) ? target.type.radius : target.type.size / 2
-  const offset = radius + unit.type.radius + WORK_RANGE / 2
+  const offset = radius + unit.type.radius + unit.type.workRange / 2
   const points = [
     { x: target.x - offset, y: target.y },
     { x: target.x + offset, y: target.y },
@@ -25,7 +24,7 @@ const findRoute = (unit, target, buildings, map) => {
 }
 
 const approach = (unit, target, event, time, buildings, map) => {
-  if (getContact(unit, target).gap <= WORK_RANGE) {
+  if (getContact(unit, target).gap <= unit.type.workRange) {
     event.path = null
     event.retryIn = 0
     return time
@@ -63,9 +62,20 @@ const approach = (unit, target, event, time, buildings, map) => {
 }
 
 // null завершает приказ, число — остаток времени после завершения или 0 до следующего кадра.
-export const gatherFrame = (unit, source, event, time, buildings, map) => {
-  const capacity = unit.type.carryCapacity
-  if (!capacity) return null
+export const gatherFrame = (unit, source, event, time, buildings, map, statistics) => {
+  const {
+    canGather,
+    carryCapacity: capacity,
+    gatherInterval,
+    gatherAmount,
+    gatherResources
+  } = unit.type
+
+  if (!canGather || !capacity) return null
+
+  if (source && !gatherResources.includes(source.resourceType)) {
+    return null
+  }
 
   while (time > 0) {
     const cargoTypeChanged = unit.cargo > 0 && unit.cargoType !== source?.resourceType
@@ -78,10 +88,16 @@ export const gatherFrame = (unit, source, event, time, buildings, map) => {
           - Math.hypot(b.x - unit.x, b.y - unit.y))[0]
       if (!warehouse) return 0
       event.warehouseId = warehouse.id
-
       time = approach(unit, warehouse, event, time, buildings, map)
       if (time === 0) return 0
       warehouse.storedResources[unit.cargoType] += unit.cargo
+      // Учитываем доставленные ресурсы в статистике нации
+      recordGatheredResource(
+        statistics,
+        unit.group,
+        unit.cargoType,
+        unit.cargo
+      )
       unit.cargo = 0
       unit.cargoType = null
       event.warehouseId = null
@@ -91,15 +107,25 @@ export const gatherFrame = (unit, source, event, time, buildings, map) => {
 
     time = approach(unit, source, event, time, buildings, map)
     if (time === 0) return 0
-    const spent = Math.min(time, GATHER_INTERVAL - event.gatherTime)
+
+    const spent = Math.min(time, gatherInterval - event.gatherTime)
     time -= spent
     event.gatherTime += spent
-    if (event.gatherTime >= GATHER_INTERVAL - 1e-9) {
-      source.stock--
+
+    if (event.gatherTime >= gatherInterval - 1e-9) {
+      // Учитываем остаток ресурса и свободное место в грузе
+      const amount = Math.min(
+        gatherAmount,
+        source.stock,
+        capacity - unit.cargo
+      )
+
+      source.stock -= amount
       unit.cargoType = source.resourceType
-      unit.cargo++
+      unit.cargo += amount
       event.gatherTime = 0
     }
+
+    return 0
   }
-  return 0
 }

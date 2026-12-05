@@ -11,11 +11,58 @@ export const OBJECT_KINDS = {
 // strength — сила персонажа (добавленная характеристика).
 export const UNIT_TYPES = {
   // Сила 3: слабый юнит
-  VILLAGER: { appearance: 'villager', name: 'Крестьянин', speed: 70, radius: 9, maxHealth: 25, strength: 3, carryCapacity: 10, color: '#ffd376', attack: { mode: 'melee', damage: 3, interval: 2, range: 6 } },
+  VILLAGER: {
+    appearance: 'villager',
+    name: 'Крестьянин',
+    speed: 70,
+    radius: 9,
+    maxHealth: 25,
+    strength: 3,
+    color: '#ffd376',
+    cost: { wood: 5, stone: 0, ore: 0, gold: 5 },
+
+    // Характеристики добытчика
+    canGather: true,
+    carryCapacity: 10,
+    gatherInterval: 1,
+    gatherAmount: 1,
+    workRange: 12,
+    gatherResources: ['wood', 'stone', 'ore', 'gold'],
+
+    attack: {
+      mode: 'melee',
+      damage: 3,
+      interval: 2,
+      range: 6
+    }
+  },
   // Сила 12: сильный боевой юнит
-  MILITIA: { appearance: 'militia', name: 'Ополченец', speed: 95, radius: 10, maxHealth: 40, strength: 12, color: '#e07b5a', attack: { mode: 'melee', damage: 6, interval: 1.5, range: 6 } },
+  MILITIA: {
+    appearance: 'militia',
+    name: 'Ополченец',
+    speed: 95,
+    radius: 10,
+    maxHealth: 40,
+    strength: 12,
+    color: '#e07b5a',
+    cost: { wood: 0, stone: 0, ore: 5, gold: 5 },
+    attack: { mode: 'melee', damage: 6, interval: 1.5, range: 6 },
+  },
+
   // Сила 7: средний юнит
-  SCOUT: { appearance: 'scout', name: 'Разведчик', speed: 160, radius: 12, maxHealth: 45, strength: 7, color: '#8ab4e8', canSwim: true, attack: { mode: 'melee', damage: 4, interval: 1, range: 6 } },
+  SCOUT: {
+    appearance: 'scout',
+    name: 'Разведчик',
+    speed: 160,
+    radius: 12,
+    maxHealth: 45,
+    strength: 7,
+    color: '#8ab4e8',
+    canSwim: true,
+    cost: { wood: 5, stone: 0, ore: 0, gold: 10 },
+    attack: { mode: 'melee', damage: 4, interval: 1, range: 6 },
+  },
+
   ARCHER: {
     appearance: 'archer',
     name: 'Лучник',
@@ -24,19 +71,65 @@ export const UNIT_TYPES = {
     maxHealth: 30,
     strength: 5,
     color: '#a2cf73',
+    cost: { wood: 10, stone: 5, ore: 0, gold: 5 },
     attack: { mode: 'ranged', damage: 4, interval: 1.5, range: 140 },
   },
 }
 
 // size — сторона квадратного основания в мировых единицах (на экране — ромб), height — высота стен в пикселях,
 // spawns — ключи UNIT_TYPES, которые можно создать в этом здании
+
 export const BUILDING_TYPES = {
-  TOWN_CENTER: { name: 'Городской центр', size: 160, height: 48, maxHealth: 2400, color: '#b08a5a', spawns: ['VILLAGER'] },
-  HOUSE: { name: 'Дом', size: 80, height: 28, maxHealth: 550, color: '#c9a678', spawns: [] },
-  BARRACKS: { name: 'Казармы', size: 120, height: 36, maxHealth: 1200, color: '#9c7b55', spawns: ['MILITIA', 'SCOUT', 'ARCHER'] },
-  TOWER: { name: 'Башня', size: 160, height: 40, maxHealth: 800, color: '#7a8a9c', spawns: [] },
-  WAREHOUSE: { name: 'Склад', size: 80, height: 28, maxHealth: 550, color: '#887552', spawns: [], storesResources: true },
+  TOWN_CENTER: {
+    name: 'Городской центр',
+    size: 160,
+    height: 48,
+    maxHealth: 2400,
+    color: '#b08a5a',
+    spawns: ['VILLAGER'],
+  },
+
+  HOUSE: {
+    name: 'Дом',
+    size: 80,
+    height: 28,
+    maxHealth: 550,
+    color: '#c9a678',
+    spawns: [],
+    cost: { wood: 15, stone: 5, ore: 0, gold: 0 },
+  },
+
+  BARRACKS: {
+    name: 'Казармы',
+    size: 120,
+    height: 36,
+    maxHealth: 1200,
+    color: '#9c7b55',
+    spawns: ['MILITIA', 'SCOUT', 'ARCHER'],
+  },
+
+  TOWER: {
+    name: 'Башня',
+    size: 160,
+    height: 40,
+    maxHealth: 800,
+    color: '#7a8a9c',
+    spawns: [],
+    cost: { wood: 15, stone: 15, ore: 5, gold: 0 },
+  },
+
+  WAREHOUSE: {
+    name: 'Склад',
+    size: 80,
+    height: 28,
+    maxHealth: 550,
+    color: '#887552',
+    spawns: [],
+    storesResources: true,
+    cost: { wood: 15, stone: 10, ore: 0, gold: 0 },
+  },
 }
+
 
 // Объекты ресурсов — месторождения: не принадлежат группам, не разрушаются.
 // radius — круг основания (мешает движению), stock — сколько ресурса осталось,

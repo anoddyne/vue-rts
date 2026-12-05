@@ -14,6 +14,7 @@ import {
 } from './objects.js'
 import { setNextEventIds } from './events.js'
 import { decodeTerrain } from './terrain.js'
+import { createStatistics } from './statistics.js'
 
 export const SLOT_COUNT = 5
 
@@ -131,6 +132,7 @@ export const serializeGame = (state) => ({
   relations: state.relations,
   victory: state.victory,
   gold: state.gold,
+  statistics: state.statistics,
   map: {
     width: state.map.width,
     height: state.map.height,
@@ -171,6 +173,7 @@ export const deserializeGame = (snapshot) => {
     relations: snapshot.relations,
     victory: snapshot.victory,
     gold: snapshot.gold,
+    statistics: snapshot.statistics ?? createStatistics(snapshot.nations),
     elements,
     events,
     selectedIds: snapshot.selectedIds,
