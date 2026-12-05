@@ -1,11 +1,13 @@
 <template>
   <g
       class="game-building"
-      :data-element-id="building.id"
+      :data-element-id="building.remembered ? null : building.id"
+      :opacity="building.remembered ? 0.55 : 1"
+      :pointer-events="building.remembered ? 'none' : null"
       role="button"
       :aria-label="building.type.name"
       :aria-pressed="selected"
-      tabindex="0"
+      :tabindex="building.remembered ? -1 : 0"
       @click.stop="emit('select', $event)"
       @keydown.enter.stop.prevent="emit('select')"
       @keydown.space.stop.prevent="emit('select')"
@@ -15,8 +17,9 @@
     <polygon :points="faces.roof" :fill="building.type.color" :stroke="stroke" :stroke-width="selected ? 2 : 1" />
     <line :x1="faces.top.x" :y1="faces.top.y" :x2="faces.top.x" :y2="faces.top.y - 22" stroke="#3b2a17" stroke-width="2" />
     <polygon :points="faces.flag" :fill="groupColor" stroke="#3b2a17" stroke-width="1" />
+    <text v-if="building.type.tradesResources" :x="faces.top.x" :y="faces.top.y + 13" text-anchor="middle" fill="#fff1c4" font-size="12" pointer-events="none">Рынок</text>
     <g :transform="`translate(${faces.top.x} ${faces.top.y})`">
-      <HealthBar :health="building.health" :max-health="building.type.maxHealth" :y="-30" :width="48" />
+      <HealthBar v-if="!building.remembered" :health="building.health" :max-health="building.type.maxHealth" :y="-30" :width="48" />
     </g>
   </g>
 </template>

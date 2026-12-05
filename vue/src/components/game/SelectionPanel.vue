@@ -8,6 +8,7 @@
           <button @mousedown.prevent @click="emit('start-build', 'HOUSE')">Дом (1x1)</button>
           <button @mousedown.prevent @click="emit('start-build', 'TOWER')">Башня (2x2)</button>
           <button @mousedown.prevent @click="emit('start-build', 'WAREHOUSE')">Склад</button>
+          <button @mousedown.prevent @click="emit('start-build', 'MARKET')">Рынок</button>
         </div>
         <div class="selection-panel__diplomacy">
           <span>Дипломатия:</span>
@@ -59,6 +60,7 @@
         >
           Самоуничтожиться
         </button>
+        <MarketPanel v-if="objects[0].type.tradesResources && objects[0].group === PLAYER_NATION_ID" :key="objects[0].id" :building-id="objects[0].id" />
         <div v-if="objects[0].type.spawns?.length" class="selection-panel__spawn">
           <button
               v-for="key in objects[0].type.spawns"
@@ -89,6 +91,7 @@
 
 <script setup>
 import { computed } from 'vue'
+import MarketPanel from './MarketPanel.vue'
 import { RESOURCE_TYPES, UNIT_TYPES, isResource } from '@/game/objects.js'
 import { PLAYER_NATION_ID } from '@/game/nations.js'
 
