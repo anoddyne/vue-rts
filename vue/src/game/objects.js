@@ -77,7 +77,7 @@ export const UNIT_TYPES = {
 }
 
 // size — сторона квадратного основания в мировых единицах (на экране — ромб), height — высота стен в пикселях,
-// spawns — ключи UNIT_TYPES, которые можно создать в этом здании
+// spawns — ключи UNIT_TYPES, которые можно создать в этом здании, tradesResources — рынок: обмен ресурсов нации
 
 export const BUILDING_TYPES = {
   TOWN_CENTER: {
@@ -116,6 +116,17 @@ export const BUILDING_TYPES = {
     color: '#7a8a9c',
     spawns: [],
     cost: { wood: 15, stone: 15, ore: 5, gold: 0 },
+  },
+
+  MARKET: {
+    name: 'Рынок',
+    size: 120,
+    height: 32,
+    maxHealth: 800,
+    color: '#b88b49',
+    spawns: [],
+    tradesResources: true,
+    cost: { wood: 10, stone: 5, ore: 0, gold: 0 },
   },
 
   WAREHOUSE: {
@@ -204,6 +215,10 @@ export const isResource = (object) => object.kind === OBJECT_KINDS.RESOURCE
 
 // Всё, что мешает движению юнита: здания и объекты ресурсов.
 export const isObstacle = (object) => isBuilding(object) || isResource(object)
+
+// Действующие склады нации: на них хранятся её ресурсы
+export const getNationWarehouses = (elements, nationId) => elements.filter(element =>
+  isBuilding(element) && element.type.storesResources && element.group === nationId && element.health > 0)
 
 // Ключ типа объекта в его таблице типов — для сериализации при сохранении игры и сценария.
 // Сравнение по имени: объекты приходят из реактивных хранилищ (Vuex, ref) как прокси,

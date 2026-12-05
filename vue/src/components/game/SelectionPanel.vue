@@ -112,6 +112,7 @@
             {{ RESOURCE_TYPES[key].material }}: {{ amount }} ед.
           </div>
         </div>
+        <MarketPanel v-if="objects[0].type.tradesResources && objects[0].group === PLAYER_NATION_ID" :key="objects[0].id" :building-id="objects[0].id" />
       </template>
       <template v-else>
         <b>Выбрано: {{ objects.length }}</b>
@@ -131,6 +132,7 @@
 
 <script setup>
 import { computed } from 'vue'
+import MarketPanel from './MarketPanel.vue'
 import { RESOURCE_TYPES, UNIT_TYPES, BUILDING_TYPES, isResource } from '@/game/objects.js'
 import { PLAYER_NATION_ID } from '@/game/nations.js'
 
@@ -166,6 +168,7 @@ const buildOptions = [
   { key: 'HOUSE', label: 'Дом (1x1)' },
   { key: 'TOWER', label: 'Башня (2x2)' },
   { key: 'WAREHOUSE', label: 'Склад' },
+  { key: 'MARKET', label: 'Рынок' },
 ]
 
 // Проверка достаточности ресурсов
