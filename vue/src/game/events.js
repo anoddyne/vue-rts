@@ -13,6 +13,7 @@ import {
 } from './objects.js'
 import { findPath, isPathClear, skipPassedWaypoints } from './pathfinding.js'
 import { gatherFrame } from './gathering.js'
+import { recordDestroyedObject } from './statistics.js'
 
 export const EVENT_TYPES = {
   MOVE: 'move',
@@ -84,12 +85,21 @@ export const issueOrders = (events, orders, queue) => {
 // Кадр атаки: в зоне удара — удар, иначе шаг к цели. Прямой подход проверяется тем же
 // предикатом, что и построение пути (препятствия и вода): закрыт — идём по обходному пути.
 // false — к цели не подойти, атака снимается.
-const attackFrame = (unit, target, event, time, obstacles, map) => {
+const attackFrame = (unit, target, event, time, obstacles, map, statistics) => {
   const contact = getContact(unit, target)
   if (contact.gap <= unit.type.attack.range) {
     event.path = null
     faceDirection(unit, target.x - unit.x, target.y - unit.y)
+    // Запоминаем здоровье игрового объекта до удара
+    const healthBefore = target.health
+
     strike(unit, target)
+
+    // Учитываем уничтожение объекта только один раз
+    if (healthBefore > 0 && target.health <= 0) {
+      recordDestroyedObject(statistics, unit.group, target)
+    }
+
     return true
   }
 
@@ -124,7 +134,7 @@ const attackFrame = (unit, target, event, time, obstacles, map) => {
 // Если шаг всё же упирается в здание, снимается вся оставшаяся цепочка этого юнита.
 // Юнит идёт по точкам обходного маршрута события; если шаг всё же упирается в здание,
 // снимается вся оставшаяся цепочка этого юнита.
-export const nextFrame = (elements, events, delta, map) => {
+export const nextFrame = (elements, events, delta, map, statistics) => {
   if (!events.length || delta <= 0) return events
 
   const obstacles = elements.filter(isObstacle)
@@ -144,7 +154,15 @@ export const nextFrame = (elements, events, delta, map) => {
     for (let index = 0; index < chain.length && time > 0; index++) {
       const event = chain[index]
       if (event.type === EVENT_TYPES.GATHER) {
-        const remaining = gatherFrame(element, byId.get(event.targetId), event, time, obstacles, map)
+        const remaining = gatherFrame(
+          element,
+          byId.get(event.targetId),
+          event,
+          time,
+          obstacles,
+          map,
+          statistics
+        )
         if (remaining === 0) return
         removeIds.add(event.id)
         if (remaining !== null) time = remaining
@@ -157,7 +175,7 @@ export const nextFrame = (elements, events, delta, map) => {
           removeIds.add(event.id)
           continue
         }
-        if (!attackFrame(element, target, event, time, obstacles, map)) {
+        if (!attackFrame(element, target, event, time, obstacles, map, statistics)) {
           chain.slice(index).forEach(item => removeIds.add(item.id))
         }
         return
@@ -167,7 +185,7 @@ export const nextFrame = (elements, events, delta, map) => {
       skipPassedWaypoints(element, event.path, event, obstacles, map)
 
       // Точки маршрута внутри одного события: дойдя до очередной, сразу идём к следующей
-      for (;;) {
+      for (; ;) {
         const waypoint = event.path.length ? event.path[0] : event
         const result = stepToward(element, waypoint, time, obstacles)
         if (result.status === MOVE_RESULT.MOVING) return

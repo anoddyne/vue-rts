@@ -27,29 +27,60 @@
         </span>
       </div>
     </div>
-
-  <div v-if="paused" class="game-page__pause">Пауза — пробел, чтобы продолжить</div>
-  <div class="game-page__buttons">
-    <button type="button" class="game-page__overlay-button" @mousedown.prevent @click="openSaveMenu">
-      Сохранить
-    </button>
-    <button type="button" class="game-page__overlay-button" @mousedown.prevent @click="togglePause">
-      {{ paused ? 'Продолжить' : 'Пауза' }}
-    </button>
-  </div>
-  <div v-if="gameOver" class="game-page__gameover">
-    <div class="game-page__gameover-card">
-      <h2>{{ gameOver.winner ? `Победила ${nationNameOf(gameOver.winner)}` : 'Ничья' }}</h2>
-      <p>На карте остались объекты только одной группы.</p>
-      <div class="game-page__gameover-actions">
-        <button type="button" @click="restart">Заново</button>
-        <RouterLink :to="{ name: $routes.INDEX }">В меню</RouterLink>
+    <div v-if="paused" class="game-page__pause">Пауза — пробел, чтобы продолжить</div>
+    <div class="game-page__buttons">
+      <button type="button" class="game-page__overlay-button" @mousedown.prevent @click="openSaveMenu">
+        Сохранить
+      </button>
+      <button type="button" class="game-page__overlay-button" @mousedown.prevent @click="togglePause">
+        {{ paused ? 'Продолжить' : 'Пауза' }}
+      </button>
+    </div>
+    <div v-if="gameOver" class="game-page__gameover">
+      <div class="game-page__gameover-card">
+        <h2>
+          {{ gameOver.winner
+            ? `Победила ${nationNameOf(gameOver.winner)}`
+            : 'Ничья' }}
+        </h2>
+        <p>Игровой сеанс завершён.</p>
+        <h3 class="game-page__statistics-title">
+          Статистика игрового сеанса
+        </h3>
+        <div class="game-page__statistics-wrapper">
+          <table class="game-page__statistics-table">
+            <thead>
+              <tr>
+                <th>Показатель</th>
+                <th v-for="nation in nations" :key="nation.id">
+                  <div class="game-page__statistics-nation">
+                    <span class="game-page__resources-dot" :style="{ background: getGroupColor(nation.id) }" />
+                    {{ nation.name }}
+                  </div>
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="row in statisticsRows" :key="row.label">
+                <td>{{ row.label }}</td>
+                <td v-for="nation in nations" :key="nation.id">
+                  {{ getStatisticValue(nation.id, row) }}
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="game-page__gameover-actions">
+          <button type="button" @click="restart">Заново</button>
+          <RouterLink :to="{ name: $routes.INDEX }">
+            В меню
+          </RouterLink>
+        </div>
       </div>
     </div>
-  </div>
-  <SaveMenu v-if="saveMenuOpen" @close="closeSaveMenu" />
-  <SelectionPanel :objects="selected" :nations="nations" @spawn="payload => store.dispatch('game/spawn', payload)"
-    @start-build="startBuildingMode" />
+    <SaveMenu v-if="saveMenuOpen" @close="closeSaveMenu" />
+    <SelectionPanel :objects="selected" :nations="nations" @spawn="payload => store.dispatch('game/spawn', payload)"
+      @start-build="startBuildingMode" />
   </div>
 </template>
 
@@ -73,8 +104,44 @@ const objects = computed(() => store.getters['game/getDrawOrder'])
 const selected = computed(() => store.getters['game/getSelected'])
 const paused = computed(() => store.getters['game/isPaused'])
 const gameOver = computed(() => store.getters['game/getGameOver'])
+const statistics = computed(() => store.getters['game/getStatistics'])
 const nations = computed(() => store.getters['game/getNations'])
 const scenarioId = computed(() => store.getters['game/getScenarioId'])
+const statisticsRows = [
+  {
+    label: 'Добыто древесины',
+    resource: 'wood',
+  },
+  {
+    label: 'Добыто камня',
+    resource: 'stone',
+  },
+  {
+    label: 'Добыто руды',
+    resource: 'ore',
+  },
+  {
+    label: 'Добыто золота',
+    resource: 'gold',
+  },
+  {
+    label: 'Уничтожено персонажей',
+    key: 'destroyedUnits',
+  },
+  {
+    label: 'Уничтожено зданий',
+    key: 'destroyedBuildings',
+  },
+]
+// Получение значения показателя для конкретной нации
+const getStatisticValue = (nationId, row) => {
+  const nationStatistics = statistics.value?.[nationId]
+  if (!nationStatistics) return 0
+  if (row.resource) {
+    return nationStatistics.gatheredResources?.[row.resource] ?? 0
+  }
+  return nationStatistics[row.key] ?? 0
+}
 
 // Текущие запасы ресурсов на всех складах каждой нации
 const resources = computed(() => {
@@ -252,6 +319,10 @@ watch(() => [route.query.scenario, route.query.load], () => applyRoute())
   background: #1b2719;
   color: #f0f4e7;
   text-align: center;
+  max-width: 94vw;
+  max-height: 90vh;
+  box-sizing: border-box;
+  overflow-y: auto;
 
   h2 {
     margin: 0;
@@ -281,5 +352,72 @@ watch(() => [route.query.scenario, route.query.load], () => applyRoute())
   a {
     color: #ffe08a;
   }
+}
+
+// Заголовок итоговой статистики
+.game-page__statistics-title {
+  margin: 12px 0 6px;
+  color: #ffe08a;
+  font-size: 19px;
+  font-weight: 600;
+}
+
+// Контейнер таблицы с горизонтальной прокруткой
+.game-page__statistics-wrapper {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  overflow-x: auto;
+  margin-bottom: 16px;
+  border: 1px solid #66805b;
+}
+
+// Таблица статистики игрового сеанса
+.game-page__statistics-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+
+  th,
+  td {
+    padding: 12px 16px;
+    border: 1px solid #485b40;
+    text-align: center;
+    white-space: nowrap;
+  }
+
+  th {
+    background: #354c2e;
+    color: #f0f4e7;
+    font-weight: 600;
+  }
+
+  td {
+    background: #243421;
+    color: #f0f4e7;
+    font-variant-numeric: tabular-nums;
+  }
+
+  th:first-child,
+  td:first-child {
+    text-align: left;
+    color: #b9cba5;
+  }
+
+  tbody tr:nth-child(even) td {
+    background: #2b3d27;
+  }
+
+  tbody tr:hover td {
+    background: #354c2e;
+  }
+}
+
+// Название нации с её игровым цветом
+.game-page__statistics-nation {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
 }
 </style>

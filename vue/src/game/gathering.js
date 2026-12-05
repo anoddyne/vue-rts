@@ -1,5 +1,6 @@
 import { getContact, isResource, MOVE_RESULT, stepToward } from './objects.js'
 import { findPath, isPathClear, isPathClearAhead } from './pathfinding.js'
+import { recordGatheredResource } from './statistics.js'
 
 //const WORK_RANGE = 12
 //const GATHER_INTERVAL = 1
@@ -63,8 +64,8 @@ const approach = (unit, target, event, time, buildings, map) => {
 }
 
 // null завершает приказ, число — остаток времени после завершения или 0 до следующего кадра.
-export const gatherFrame = (unit, source, event, time, buildings, map) => {
-    const {
+export const gatherFrame = (unit, source, event, time, buildings, map, statistics) => {
+  const {
     canGather,
     carryCapacity: capacity,
     gatherInterval,
@@ -89,10 +90,16 @@ export const gatherFrame = (unit, source, event, time, buildings, map) => {
           - Math.hypot(b.x - unit.x, b.y - unit.y))[0]
       if (!warehouse) return 0
       event.warehouseId = warehouse.id
-
       time = approach(unit, warehouse, event, time, buildings, map)
       if (time === 0) return 0
       warehouse.storedResources[unit.cargoType] += unit.cargo
+      // Учитываем доставленные ресурсы в статистике нации
+      recordGatheredResource(
+        statistics,
+        unit.group,
+        unit.cargoType,
+        unit.cargo
+      )
       unit.cargo = 0
       unit.cargoType = null
       event.warehouseId = null
@@ -102,25 +109,25 @@ export const gatherFrame = (unit, source, event, time, buildings, map) => {
 
     time = approach(unit, source, event, time, buildings, map)
     if (time === 0) return 0
-    
-  const spent = Math.min(time, gatherInterval - event.gatherTime)
-  time -= spent
-  event.gatherTime += spent
 
-  if (event.gatherTime >= gatherInterval - 1e-9) {
-    // Учитываем остаток ресурса и свободное место в грузе
-    const amount = Math.min(
-      gatherAmount,
-      source.stock,
-      capacity - unit.cargo
-    )
+    const spent = Math.min(time, gatherInterval - event.gatherTime)
+    time -= spent
+    event.gatherTime += spent
 
-    source.stock -= amount
-    unit.cargoType = source.resourceType
-    unit.cargo += amount
-    event.gatherTime = 0
-  }
+    if (event.gatherTime >= gatherInterval - 1e-9) {
+      // Учитываем остаток ресурса и свободное место в грузе
+      const amount = Math.min(
+        gatherAmount,
+        source.stock,
+        capacity - unit.cargo
+      )
 
-  return 0
+      source.stock -= amount
+      unit.cargoType = source.resourceType
+      unit.cargo += amount
+      event.gatherTime = 0
+    }
+
+    return 0
   }
 }

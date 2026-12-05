@@ -16,6 +16,7 @@ import { createScenarioState, getScenario } from '@/game/scenarios.js'
 import { saveGame, loadGameSnapshot, deserializeGame } from '@/game/saves.js'
 import { isWater } from '@/game/terrain.js'
 import { PLAYER_NATION_ID, relationKey, DEFAULT_RELATION } from '@/game/nations.js'
+import { createStatistics } from '@/game/statistics.js'
 
 const MUTATIONS = {
   SET_SELECTED: 'SET_SELECTED',
@@ -163,7 +164,9 @@ const detectGameOver = (state) => {
 export default {
   namespaced: true,
   state() {
-    return createScenarioState('sandbox')
+    const state = createScenarioState('sandbox')
+    state.statistics = createStatistics(state.nations)
+    return state
   },
   getters: {
     getMap: (state) => state.map,
@@ -205,6 +208,8 @@ export default {
       .filter(element => element.kind === 'unit' && element.group === group)
       .reduce((sum, unit) => sum + (unit.type.strength ?? 0), 0),
     getGameOver: (state) => state.gameOver,
+    // Статистика текущего игрового сеанса
+    getStatistics: (state) => state.statistics,
     getScenarioId: (state) => state.scenarioId,
     // Начальные (и текущие) ресурсы групп: { [group]: { gold, wood, food } }
     getResources: (state) => state.resources,
@@ -242,6 +247,8 @@ export default {
     },
     [MUTATIONS.START]: (state, fresh) => {
       Object.assign(state, fresh)
+      // Новый игровой сеанс — новая статистика
+      state.statistics = createStatistics(state.nations)
     },
     [MUTATIONS.SET_RELATION]: (state, { a, b, relation }) => {
       state.relations[relationKey(a, b)] = relation
@@ -257,7 +264,13 @@ export default {
       })
       const hasGathering = state.events.some(event => event.type === EVENT_TYPES.GATHER)
       const goldBefore = hasGathering ? goldInWarehouses(state.elements) : null
-      state.events = nextFrame(state.elements, state.events, delta, state.map)
+      state.events = nextFrame(
+        state.elements,
+        state.events,
+        delta,
+        state.map,
+        state.statistics
+      )
       if (goldBefore) {
         for (const [nationId, total] of goldInWarehouses(state.elements)) {
           const amount = total - (goldBefore.get(nationId) ?? 0)
@@ -457,7 +470,7 @@ export default {
       if (store.state.gameOver) return
       const building = store.state.elements.find(element => element.id === buildingId)
       if (!building || !isBuilding(building) ||
-        !building.type.spawns.includes(unitType)) 
+        !building.type.spawns.includes(unitType))
         return
       const type = UNIT_TYPES[unitType]
       if (!type) return
