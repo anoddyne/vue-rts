@@ -255,7 +255,7 @@ export default {
       const trade = getMarketTrade(state, request)
       if (!trade) return
       const { nationId, from, to, amount, received, warehouseId } = trade
-      spendResources(state.elements, nationId, { [from]: amount })
+      if (!spendResources(state.elements, nationId, { [from]: amount })) return
       const warehouse = state.elements.find(element => element.id === warehouseId)
       warehouse.storedResources[to] += received
       // Экономическая победа учитывает изменение запаса золота при обмене.

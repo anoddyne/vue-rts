@@ -3,7 +3,7 @@ import { worldToScreen } from './map.js'
 import { BUILDING_TYPES, getTypeKey, isBuilding, isUnit } from './objects.js'
 import { PLAYER_NATION_ID } from './nations.js'
 
-const SIGHT = { VILLAGER: 4, SCOUT: 8, TOWN_CENTER: 7, TOWER: 9 }
+// Радиус видимости в клетках сетки задаётся типом объекта (sight в objects.js)
 const DEFAULT_SIGHT = 5
 const own = object => object.group === PLAYER_NATION_ID
 const cellIndex = (map, col, row) => col >= 0 && row >= 0 && col < map.terrain.cols && row < map.terrain.rows
@@ -54,7 +54,7 @@ export const updateFog = state => {
   const { map, fog, elements } = state
   const visible = new Array(fog.visible.length).fill(false)
   elements.filter(object => own(object) && (isUnit(object) || isBuilding(object))).forEach(object => {
-    const radius = (SIGHT[getTypeKey(object)] ?? DEFAULT_SIGHT) * map.gridSize
+    const radius = (object.type.sight ?? DEFAULT_SIGHT) * map.gridSize
     const first = worldToCell(map, object.x - radius, object.y - radius)
     const last = worldToCell(map, object.x + radius, object.y + radius)
     for (let row = Math.max(0, first.row); row <= Math.min(last.row, map.terrain.rows - 1); row++) {

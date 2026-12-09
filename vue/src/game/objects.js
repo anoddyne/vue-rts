@@ -9,6 +9,7 @@ export const OBJECT_KINDS = {
 // attack: damage — сколько здоровья снимает удар, interval — секунд между ударами (скорость атаки),
 // range — дистанция удара от края юнита до края цели.
 // strength — сила персонажа (добавленная характеристика).
+// sight — радиус области видимости в клетках сетки (туман войны); без sight у типа — DEFAULT_SIGHT в fogOfWar.js.
 export const UNIT_TYPES = {
   // Сила 3: слабый юнит
   VILLAGER: {
@@ -16,6 +17,7 @@ export const UNIT_TYPES = {
     name: 'Крестьянин',
     speed: 70,
     radius: 9,
+    sight: 4,
     maxHealth: 25,
     strength: 3,
     color: '#ffd376',
@@ -55,6 +57,7 @@ export const UNIT_TYPES = {
     name: 'Разведчик',
     speed: 160,
     radius: 12,
+    sight: 8,
     maxHealth: 45,
     strength: 7,
     color: '#8ab4e8',
@@ -86,6 +89,7 @@ export const BUILDING_TYPES = {
     height: 48,
     maxHealth: 2400,
     color: '#b08a5a',
+    sight: 7,
     spawns: ['VILLAGER'],
   },
 
@@ -114,6 +118,7 @@ export const BUILDING_TYPES = {
     height: 40,
     maxHealth: 800,
     color: '#7a8a9c',
+    sight: 9,
     spawns: [],
     cost: { wood: 15, stone: 15, ore: 5, gold: 0 },
   },
