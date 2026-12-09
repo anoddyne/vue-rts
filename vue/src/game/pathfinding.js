@@ -1,7 +1,9 @@
-// Поиск обходного пути вокруг зданий и озера: сетка шагом gridSize + A* по четырём направлениям.
+// Поиск обходного пути вокруг препятствий (зданий, объектов ресурсов) и воды:
+// сетка шагом gridSize + A* по четырём направлениям.
 // Путь вычисляется один раз — когда событие начинает выполняться — и живёт внутри этого же события.
-// Клетка занята, если юнит (без canSwim) в её центре задевает здание или стоит на воде; путь между
-// соседними свободными клетками тогда гарантированно чист, а сглаживание прямыми проверяется по точкам.
+// Клетка занята, если юнит (без canSwim) в её центре задевает препятствие или стоит на воде;
+// путь между соседними свободными клетками тогда гарантированно чист, а сглаживание
+// прямыми проверяется по точкам.
 import { circleOverlapsBuilding } from './objects.js'
 import { isWater } from './terrain.js'
 
@@ -11,17 +13,17 @@ import { isWater } from './terrain.js'
 const CLEAR_STEP = 6
 const CLEAR_MARGIN = 4
 
-// Препятствует ли точка пути юниту: здание с запасом к радиусу или вода (если юнит не плавает).
-// Вода проверяется с тем же запасом: без него срезание углов одобряло отрезки, идущие
-// вплотную к кромке озера, и юнит вставал на границу воды.
-const blocksPath = (x, y, unit, buildings, clearance) => {
-  if (buildings.some(building => circleOverlapsBuilding(x, y, clearance, building))) return true
-  return !unit.canSwim && isWater(x, y, clearance)
+// Препятствует ли точка пути юниту: препятствие (здание или объект ресурса) с запасом
+// к радиусу или вода (если юнит не плавает). Вода проверяется с тем же запасом: без него
+// срезание углов одобряло отрезки, идущие вплотную к кромке воды, и юнит вставал на границу воды.
+const blocksPath = (x, y, unit, obstacles, clearance, map) => {
+  if (obstacles.some(obstacle => circleOverlapsBuilding(x, y, clearance, obstacle))) return true
+  return !unit.canSwim && isWater(map, x, y, clearance)
 }
 
-// Свободен ли прямой отрезок: идём по нему шагами и проверяем здания с радиусом юнита
+// Свободен ли прямой отрезок: идём по нему шагами и проверяем препятствия с радиусом юнита
 // (экспортируется для прямого подхода при атаке)
-export const isPathClear = (from, to, unit, buildings) => {
+export const isPathClear = (from, to, unit, obstacles, map) => {
   const clearance = unit.type.radius + CLEAR_MARGIN
   const dx = to.x - from.x
   const dy = to.y - from.y
@@ -30,15 +32,16 @@ export const isPathClear = (from, to, unit, buildings) => {
   for (let index = 0; index <= samples; index++) {
     const x = from.x + (dx * index) / samples
     const y = from.y + (dy * index) / samples
-    if (blocksPath(x, y, unit, buildings, clearance)) return false
+    if (blocksPath(x, y, unit, obstacles, clearance, map)) return false
   }
   return true
 }
 
-// Первый отрезок пути — от реальной позиции юнита, которая может быть вплотную к зданию
+// Первый отрезок пути — от реальной позиции юнита, которая может быть вплотную к препятствию
 // (внутри запаса клиренса). Поэтому проверяем точным радиусом и не проверяем точку старта:
 // юнит уже стоит в ней, двигаться надо от неё. margin добавляет запас к радиусу.
-const isPathClearAhead = (from, to, unit, buildings, margin = 0) => {
+// Экспортируется для прямого подхода добытчиков к месторождениям и складам.
+export const isPathClearAhead = (from, to, unit, obstacles, map, margin = 0) => {
   const radius = unit.type.radius + margin
   const dx = to.x - from.x
   const dy = to.y - from.y
@@ -47,20 +50,20 @@ const isPathClearAhead = (from, to, unit, buildings, margin = 0) => {
   for (let index = 1; index <= samples; index++) {
     const x = from.x + (dx * index) / samples
     const y = from.y + (dy * index) / samples
-    if (blocksPath(x, y, unit, buildings, radius)) return false
+    if (blocksPath(x, y, unit, obstacles, radius, map)) return false
   }
   return true
 }
 
 // Срезание углов на ходу: пока прямой путь до следующей точки маршрута (или до конечной цели)
-// свободен с запасом, промежуточные точки выбрасываются — юнит срезает угол здания по диагонали,
+// свободен с запасом, промежуточные точки выбрасываются — юнит срезает угол препятствия по диагонали,
 // вместо того чтобы идти через центры клеток «по катетам». Запас на прямой меньше статического
 // на 1px: точка старта не проверяется, а проседание между сэмплами (≤ CLEAR_STEP / 2) не должно
 // довести реальный зазор до радиуса, иначе шаг заблокирует точный stepToward.
-export const skipPassedWaypoints = (unit, path, finalPoint, buildings) => {
+export const skipPassedWaypoints = (unit, path, finalPoint, obstacles, map) => {
   while (path.length) {
     const nextPoint = path.length > 1 ? path[1] : finalPoint
-    if (!isPathClearAhead(unit, nextPoint, unit, buildings, CLEAR_MARGIN - 1)) return
+    if (!isPathClearAhead(unit, nextPoint, unit, obstacles, map, CLEAR_MARGIN - 1)) return
     path.shift()
   }
 }
@@ -116,8 +119,8 @@ const DIRECTIONS = [[1, 0], [-1, 0], [0, 1], [0, -1]]
 
 // Возвращает точки маршрута от позиции юнита к цели (последняя точка — место остановки).
 // Пустой массив — прямая до цели свободна, юнит идёт напрямую.
-export const findPath = (unit, target, buildings, map) => {
-  if (isPathClear(unit, target, unit, buildings)) return []
+export const findPath = (unit, target, obstacles, map) => {
+  if (isPathClear(unit, target, unit, obstacles, map)) return []
 
   const cellSize = map.gridSize
   const cols = Math.round(map.width / cellSize)
@@ -134,15 +137,15 @@ export const findPath = (unit, target, buildings, map) => {
     return Math.min(count - 1, Math.max(0, Math.floor((value + half) / cellSize)))
   }
 
-  // Клетка занята, если в её центре юнит задевает здание (с запасом к радиусу) или стоит на воде
+  // Клетка занята, если в её центре юнит задевает препятствие (с запасом к радиусу) или стоит на воде
   const clearance = unit.type.radius + CLEAR_MARGIN
   const waterBlocks = !unit.canSwim
   const blocked = new Uint8Array(cols * rows)
   for (let j = 0; j < rows; j++) {
     for (let i = 0; i < cols; i++) {
       const point = cellPoint(i, j)
-      const isCellBlocked = (waterBlocks && isWater(point.x, point.y))
-        || buildings.some(building => circleOverlapsBuilding(point.x, point.y, clearance, building))
+      const isCellBlocked = (waterBlocks && isWater(map, point.x, point.y))
+        || obstacles.some(obstacle => circleOverlapsBuilding(point.x, point.y, clearance, obstacle))
       blocked[toIndex(i, j)] = isCellBlocked ? 1 : 0
     }
   }
@@ -204,7 +207,7 @@ export const findPath = (unit, target, buildings, map) => {
     : cellPoint(index % cols, Math.floor(index / cols)))
   if (goalFree) {
     const lastPoint = nodes[nodes.length - 1]
-    if (isPathClear(lastPoint, target, unit, buildings)) {
+    if (isPathClear(lastPoint, target, unit, obstacles, map)) {
       nodes[nodes.length - 1] = { x: target.x, y: target.y }
     }
   }
@@ -215,7 +218,7 @@ export const findPath = (unit, target, buildings, map) => {
   while (current < nodes.length - 1) {
     let next = nodes.length - 1
     while (next > current + 1) {
-      if (isPathClear(nodes[current], nodes[next], unit, buildings)) break
+      if (isPathClear(nodes[current], nodes[next], unit, obstacles, map)) break
       next--
     }
     smoothed.push(nodes[next])
@@ -224,7 +227,7 @@ export const findPath = (unit, target, buildings, map) => {
 
   // Первый отрезок идёт от реальной позиции юнита — убираем точки, до которых напрямую не пройти
   while (smoothed.length) {
-    if (isPathClearAhead(unit, smoothed[0], unit, buildings)) break
+    if (isPathClearAhead(unit, smoothed[0], unit, obstacles, map)) break
     smoothed.shift()
   }
   return smoothed
