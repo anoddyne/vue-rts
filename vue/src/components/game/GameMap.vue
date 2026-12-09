@@ -43,6 +43,8 @@
         <text :x="yLabel.x" :y="yLabel.y" dx="-8" dy="-8" text-anchor="end">+Y</text>
       </g>
 
+      <path :d="fogPaths.unknown" fill="#161c17" pointer-events="none" />
+      <path :d="fogPaths.explored" fill="#161c17" fill-opacity="0.58" pointer-events="none" />
       <slot />
     </svg>
     <div v-if="isSelecting" class="game-map__selection" :style="selectionStyle" />
@@ -61,6 +63,7 @@ import {
   getGridLines,
   getWaterPath,
 } from '@/game/map.js'
+import { getFogPaths } from '@/game/fogOfWar.js'
 import { useCamera } from '@/game/useCamera.js'
 
 const emit = defineEmits([
@@ -78,6 +81,7 @@ const props = defineProps({
 
 const store = useStore()
 const map = computed(() => store.getters['game/getMap'])
+const fogPaths = computed(() => getFogPaths(map.value, store.getters['game/getFog']))
 const projected = computed(() => getProjectedSize(map.value))
 const outline = computed(() => getMapOutline(map.value))
 const gridLines = computed(() => getGridLines(map.value))

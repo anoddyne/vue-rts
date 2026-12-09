@@ -1,3 +1,5 @@
+import { getMarketTrade } from '@/game/market.js'
+import { initializeFog, updateFog, canSeeObject, isExplored, rememberedBuildings } from '@/game/fogOfWar.js'
 import { clampToMap, worldToScreen, screenToWorld } from '@/game/map.js'
 import {
   UNIT_TYPES,
@@ -10,6 +12,7 @@ import {
   createUnit,
   createBuilding,
   findSpawnPoint,
+  getNationWarehouses,
 } from '@/game/objects.js'
 import { EVENT_TYPES, issueOrders, nextFrame } from '@/game/events.js'
 import { createScenarioState, getScenario } from '@/game/scenarios.js'
@@ -27,19 +30,19 @@ const MUTATIONS = {
   SET_GAME_OVER: 'SET_GAME_OVER',
   SET_RELATION: 'SET_RELATION',
   ADD_GOLD: 'ADD_GOLD',
+  TRADE_RESOURCES: 'TRADE_RESOURCES',
   START: 'START',
   RESTORE: 'RESTORE',
   TICK: 'TICK',
 }
 
-// Получение действующих складов определённой нации
-const getNationWarehouses = (elements, nationId) => {
-  return elements.filter(element =>
-    isBuilding(element) &&
-    element.type.storesResources &&
-    element.group === nationId &&
-    element.health > 0
-  )
+const goldInWarehouses = (elements) => {
+  const totals = new Map()
+  for (const element of elements) {
+    if (!element.type.storesResources) continue
+    totals.set(element.group, (totals.get(element.group) ?? 0) + element.storedResources.gold)
+  }
+  return totals
 }
 
 // Подсчёт всех доступных ресурсов на складах нации
@@ -99,15 +102,6 @@ const spendResources = (elements, nationId, cost) => {
 const FORMATION_SPACING = 24
 const isDepleted = element => isResource(element) ? element.stock <= 0 : element.health <= 0
 
-const goldInWarehouses = (elements) => {
-  const totals = new Map()
-  for (const element of elements) {
-    if (!element.type.storesResources) continue
-    totals.set(element.group, (totals.get(element.group) ?? 0) + element.storedResources.gold)
-  }
-  return totals
-}
-
 const addGold = (state, { nationId, amount }) => {
   state.gold[nationId] = (state.gold[nationId] ?? 0) + amount
 }
@@ -163,19 +157,20 @@ const detectGameOver = (state) => {
 
 export default {
   namespaced: true,
-  state() {
-    const state = createScenarioState('sandbox')
+  state () {
+    const state = initializeFog(createScenarioState('sandbox'))
     state.statistics = createStatistics(state.nations)
     return state
   },
   getters: {
     getMap: (state) => state.map,
+    getFog: (state) => state.fog,
     getElements: (state) => state.elements,
     getEvents: (state) => state.events,
     getUnits: (state) => state.elements.filter(isUnit),
     getBuildings: (state) => state.elements.filter(isBuilding),
     // Порядок отрисовки для изометрии: дальние объекты раньше, ближние поверх
-    getDrawOrder: (state) => [...state.elements].sort((a, b) => getDepth(a) - getDepth(b)),
+    getDrawOrder: (state) => [...state.elements.filter(object => canSeeObject(state, object)), ...rememberedBuildings(state)].sort((a, b) => getDepth(a) - getDepth(b)),
     getSelected: (state) => state.elements.filter(element => state.selectedIds.includes(element.id)),
     isSelected: (state) => (id) => state.selectedIds.includes(id),
     // Точки цепочки юнита в порядке выполнения. Для атаки точка — текущая позиция цели,
@@ -232,11 +227,13 @@ export default {
     },
     [MUTATIONS.ADD_ELEMENT]: (state, element) => {
       state.elements.push(element)
+      updateFog(state)
     },
     // Создание объекта с оплатой ресурсами
     [MUTATIONS.CREATE_PAID_ELEMENT]: (state, { element, cost }) => {
       if (spendResources(state.elements, element.group, cost)) {
         state.elements.push(element)
+        updateFog(state)
       }
     },
     [MUTATIONS.SET_PAUSED]: (state, paused) => {
@@ -246,7 +243,7 @@ export default {
       state.gameOver = gameOver
     },
     [MUTATIONS.START]: (state, fresh) => {
-      Object.assign(state, fresh)
+      Object.assign(state, initializeFog(fresh))
       // Новый игровой сеанс — новая статистика
       state.statistics = createStatistics(state.nations)
     },
@@ -254,9 +251,20 @@ export default {
       state.relations[relationKey(a, b)] = relation
     },
     [MUTATIONS.ADD_GOLD]: addGold,
+    [MUTATIONS.TRADE_RESOURCES]: (state, request) => {
+      const trade = getMarketTrade(state, request)
+      if (!trade) return
+      const { nationId, from, to, amount, received, warehouseId } = trade
+      if (!spendResources(state.elements, nationId, { [from]: amount })) return
+      const warehouse = state.elements.find(element => element.id === warehouseId)
+      warehouse.storedResources[to] += received
+      // Экономическая победа учитывает изменение запаса золота при обмене.
+      const goldDelta = (to === 'gold' ? received : 0) - (from === 'gold' ? amount : 0)
+      if (goldDelta) addGold(state, { nationId, amount: goldDelta })
+    },
     // Полная замена состояния сохранённой игры
     [MUTATIONS.RESTORE]: (state, restored) => {
-      Object.assign(state, restored)
+      Object.assign(state, initializeFog(restored, restored.fog))
     },
     [MUTATIONS.TICK]: (state, delta) => {
       state.elements.forEach(element => {
@@ -281,10 +289,16 @@ export default {
         state.elements = state.elements.filter(element => !isDepleted(element))
         state.selectedIds = state.selectedIds.filter(id => state.elements.some(element => element.id === id))
       }
+      updateFog(state)
       state.gameOver = detectGameOver(state) ?? state.gameOver
     },
   },
   actions: {
+    tradeResources: (store, request) => {
+      if (!getMarketTrade(store.state, request)) return false
+      store.commit(MUTATIONS.TRADE_RESOURCES, request)
+      return true
+    },
     // Запуск подготовленного сценария: мир пересоздаётся, пауза и конец игры сбрасываются
     start: (store, id) => {
       if (!getScenario(id)) return
@@ -304,6 +318,7 @@ export default {
     },
     // additive — Shift: клик по выбранному убирает его из выбора, по невыбранному — добавляет
     select: (store, { id, additive }) => {
+      if (!store.state.elements.some(object => object.id === id && canSeeObject(store.state, object))) return
       if (!additive) {
         store.commit(MUTATIONS.SET_SELECTED, [id])
         return
@@ -322,6 +337,7 @@ export default {
       const { gridSize } = store.state.map
       const ids = store.getters.getUnits
         .filter(unit => {
+          if (!canSeeObject(store.state, unit)) return false
           const point = worldToScreen(unit.x, unit.y, gridSize)
           return point.x >= left && point.x <= right && point.y >= top && point.y <= bottom
         })
@@ -336,6 +352,11 @@ export default {
 
       const type = BUILDING_TYPES[buildingType]
       if (!type) return
+      // Строить можно на разведанной территории (не обязательно в текущей видимости)
+      if (!isExplored(map, store.state.fog, { kind: 'building', type, x, y })) {
+        console.warn('Нельзя строить в неоткрытой области!')
+        return
+      }
 
       // Проверка достаточности ресурсов для строительства
       if (!canAfford(store.state.elements, PLAYER_NATION_ID, type.cost)) {
@@ -384,7 +405,7 @@ export default {
       const selected = store.getters.getSelected.filter(isUnit)
       if (!selected.length) return
 
-      const target = targetId !== null && store.state.elements.find(element => element.id === targetId)
+      const target = targetId !== null && store.state.elements.find(element => element.id === targetId && canSeeObject(store.state, element))
       // Клик по месторождению: все носители добыют из него и доставят на ближайший склад
       if (target && isResource(target)) {
         const orders = selected.filter(unit => unit.type.carryCapacity)
