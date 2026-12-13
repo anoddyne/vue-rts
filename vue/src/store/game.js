@@ -1,5 +1,12 @@
 import { getMarketTrade } from '@/game/market.js'
-import { initializeFog, updateFog, canSeeObject, rememberedBuildings } from '@/game/fogOfWar.js'
+import {
+  initializeFog,
+  updateFog,
+  canSeeObject,
+  rememberedBuildings,
+  isExplored,
+  canRenderObject,
+} from '@/game/fogOfWar.js'
 import { clampToMap, worldToScreen, screenToWorld } from '@/game/map.js'
 import {
   UNIT_TYPES,
@@ -111,7 +118,14 @@ export default {
     getUnits: (state) => state.elements.filter(isUnit),
     getBuildings: (state) => state.elements.filter(isBuilding),
     // Порядок отрисовки для изометрии: дальние объекты раньше, ближние поверх
-    getDrawOrder: (state) => [...state.elements.filter(object => canSeeObject(state, object)), ...rememberedBuildings(state)].sort((a, b) => getDepth(a) - getDepth(b)),
+    getDrawOrder: (state) => [
+      ...state.elements
+        .filter(object => canRenderObject(state, object))
+        .map(object => isResource(object) && !canSeeObject(state, object)
+          ? { ...object, remembered: true }
+          : object),
+      ...rememberedBuildings(state),
+    ].sort((a, b) => getDepth(a) - getDepth(b)),
     getSelected: (state) => state.elements.filter(element => state.selectedIds.includes(element.id)),
     isSelected: (state) => (id) => state.selectedIds.includes(id),
     // Точки цепочки юнита в порядке выполнения. Для атаки точка — текущая позиция цели,
@@ -272,10 +286,15 @@ export default {
       },
     build: (store, { buildingType, x, y }) => {
       if (store.state.gameOver) return
-      const { map } = store.state
+      const { map, fog } = store.state
 
       const type = BUILDING_TYPES[buildingType]
-      if (!type || !canSeeObject(store.state, { kind: 'building', type, x, y })) return
+      if (!type) return
+
+      if (!isExplored(map, fog, { kind: 'building', type, x, y })) {
+        console.warn("Нельзя строить на неисследованной территории!")
+        return
+      }
 
       // Проверка на воду
       const halfSize = type.size / 2
@@ -302,9 +321,7 @@ export default {
 
       const newBuilding = createBuilding(type, x, y, 1) // 1 - это группа игрока
       store.commit(MUTATIONS.ADD_ELEMENT, newBuilding)
-
     },
-
     // Приказ выбранным юнитам по ПКМ. queue — дописать в цепочку (Shift), иначе заменить текущие события.
     // targetId — цель добычи или атаки. Атака доступна только против враждебной нации.
     commandSelected: (store, { x, y, queue = false, targetId = null }) => {

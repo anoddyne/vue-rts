@@ -1,14 +1,15 @@
 <template>
   <g
-      :data-element-id="resource.id"
+      :data-element-id="resource.remembered ? null : resource.id"
       :transform="`translate(${position.x} ${position.y})`"
-      role="button"
+      :role="resource.remembered ? null : 'button'"
       :aria-label="resource.type.name"
-      :aria-pressed="selected"
-      tabindex="0"
-      @click.stop="emit('select', $event)"
-      @keydown.enter.stop.prevent="emit('select')"
-      @keydown.space.stop.prevent="emit('select')"
+      :aria-pressed="resource.remembered ? null : selected"
+      :tabindex="resource.remembered ? -1 : 0"
+      :pointer-events="resource.remembered ? 'none' : 'auto'"
+      @click.stop="selectResource($event)"
+      @keydown.enter.stop.prevent="selectResource()"
+      @keydown.space.stop.prevent="selectResource()"
   >
     <ellipse cx="0" cy="0" rx="24" ry="9" fill="#263c24" :stroke="selected ? '#ffe08a' : 'none'" />
     <g v-if="resource.resourceType === 'wood'">
@@ -20,8 +21,15 @@
       <path d="M -5,4 L 1,-18 L 13,-26 L 22,-15 L 23,0 Z" :fill="resource.type.color" />
       <path d="M 1,-18 L 9,-12 L 22,-15 M 9,-12 L 7,3" fill="none" />
     </g>
-    <!-- Остаток запаса месторождения: появляется, когда запас начал убывать -->
-    <HealthBar :health="resource.stock" :max-health="resource.type.stock" :y="-52" :width="36" />
+
+    <!-- Запас отображается только в текущей области видимости -->
+    <HealthBar
+        v-if="!resource.remembered"
+        :health="resource.stock"
+        :max-health="resource.type.stock"
+        :y="-52"
+        :width="36"
+    />
   </g>
 </template>
 
@@ -35,6 +43,13 @@ const props = defineProps({
   gridSize: { type: Number, required: true },
   selected: { type: Boolean, default: false },
 })
+
 const emit = defineEmits(['select'])
+
 const position = computed(() => worldToScreen(props.resource.x, props.resource.y, props.gridSize))
+
+const selectResource = event => {
+  if (props.resource.remembered) return
+  emit('select', event)
+}
 </script>

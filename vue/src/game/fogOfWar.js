@@ -1,6 +1,6 @@
 import { worldToCell, cellToWorld } from './terrain.js'
 import { worldToScreen } from './map.js'
-import { BUILDING_TYPES, getTypeKey, isBuilding, isUnit } from './objects.js'
+import { BUILDING_TYPES, getTypeKey, isBuilding, isUnit, isResource } from './objects.js'
 import { PLAYER_NATION_ID } from './nations.js'
 
 const SIGHT = { VILLAGER: 4, SCOUT: 8, TOWN_CENTER: 7, TOWER: 9 }
@@ -30,6 +30,28 @@ export const isVisible = (map, fog, object) => {
 }
 
 export const canSeeObject = (state, object) => own(object) || isVisible(state.map, state.fog, object)
+
+// Строительство разрешено, если всё основание здания находится на исследованной территории
+export const isExplored = (map, fog, object) => {
+  const half = isBuilding(object) ? object.type.size / 2 : 0
+  const first = worldToCell(map, object.x - half, object.y - half)
+  const last = worldToCell(map, object.x + half, object.y + half)
+
+  for (let row = first.row; row <= last.row; row++) {
+    for (let col = first.col; col <= last.col; col++) {
+      if (!fog.explored[cellIndex(map, col, row)]) return false
+    }
+  }
+
+  return true
+}
+
+// Месторождения отображаются и на ранее исследованной территории
+export const canRenderObject = (state, object) => {
+  if (canSeeObject(state, object)) return true
+
+  return isResource(object) && isExplored(state.map, state.fog, object)
+}
 
 const restoreMemory = record => ({ ...record, kind: 'building', type: BUILDING_TYPES[record.typeKey], remembered: true })
 export const rememberedBuildings = state => Object.values(state.fog.buildings)

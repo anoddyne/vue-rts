@@ -1,3 +1,4 @@
+
 <template>
   <div
       class="game-map"
@@ -21,7 +22,7 @@
       <title id="map-title">Координатная карта RTS</title>
       <desc id="map-description">
         Изометрическая карта. Начало координат в центре мира, X растёт вправо-вниз, Y — влево-вниз.
-        Ромбовидная сетка с шагом {{ map.gridSize }} мировых единиц.
+        Светлые линии — оси, ромбовидная сетка с шагом {{ map.gridSize }} мировых единиц.
       </desc>
 
       <polygon :points="outline" fill="#354c2e" stroke="#b9cba5" stroke-width="2" />
@@ -33,9 +34,16 @@
           :y1="line.start.y"
           :x2="line.end.x"
           :y2="line.end.y"
-          stroke="#66805b"
-          stroke-width="1"
+          :stroke="line.isAxis ? '#b9cba5' : '#66805b'"
+          :stroke-width="line.isAxis ? 2 : 1"
       />
+      <circle cx="0" cy="0" r="4" fill="#f0f4e7" />
+      <g fill="#f0f4e7" font-size="14">
+        <text x="10" y="-12">(0, 0)</text>
+        <text :x="xLabel.x" :y="xLabel.y" dx="8" dy="-8">+X</text>
+        <text :x="yLabel.x" :y="yLabel.y" dx="-8" dy="-8" text-anchor="end">+Y</text>
+      </g>
+
       <path :d="fogPaths.unknown" fill="#161c17" pointer-events="none" />
       <path :d="fogPaths.explored" fill="#161c17" fill-opacity="0.58" pointer-events="none" />
       <slot />
@@ -48,6 +56,7 @@
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useStore } from 'vuex'
 import {
+  worldToScreen,
   screenToWorld,
   clampToMap,
   getProjectedSize,
@@ -78,6 +87,8 @@ const projected = computed(() => getProjectedSize(map.value))
 const outline = computed(() => getMapOutline(map.value))
 const gridLines = computed(() => getGridLines(map.value))
 const waterPath = computed(() => getWaterPath(map.value))
+const xLabel = computed(() => worldToScreen(map.value.gridSize * 4, 0, map.value.gridSize))
+const yLabel = computed(() => worldToScreen(0, map.value.gridSize * 4, map.value.gridSize))
 
 const svgRef = ref(null)
 
