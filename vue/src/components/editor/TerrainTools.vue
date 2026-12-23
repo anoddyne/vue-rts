@@ -44,9 +44,19 @@ const props = defineProps({
 const emit = defineEmits(['update:tool'])
 
 const isActive = (kind, value) => props.tool.kind === kind && props.tool.value === value
+const isTerrainValue = (value) => value === TERRAIN_TYPES.GRASS || value === TERRAIN_TYPES.WATER
 
-const setTerrain = (value) => emit('update:tool', { ...props.tool, kind: 'terrain', value })
-const setBrush = (brush) => emit('update:tool', { ...props.tool, kind: 'terrain', brush })
+// При переходе в местность из другого инструмента чиним значение и кисть:
+// иначе после выбора юнита кисть могла остаться с несуществующим value.
+const updateTerrain = (patch) => {
+  const tool = { ...props.tool, kind: 'terrain', ...patch }
+  if (!isTerrainValue(tool.value)) tool.value = TERRAIN_TYPES.WATER
+  if (!BRUSHES.includes(tool.brush)) tool.brush = 1
+  emit('update:tool', tool)
+}
+
+const setTerrain = (value) => updateTerrain({ value })
+const setBrush = (brush) => updateTerrain({ brush })
 </script>
 
 <style scoped lang="scss">
