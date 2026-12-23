@@ -1,0 +1,187 @@
+// Общие элементы управления редактора: секции, строки, кнопки, поля ввода.
+// Подключается в EditorToolbar и его секциях через @use, чтобы стили не дублировались вручную.
+.editor-toolbar__section {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid #354c2e;
+}
+
+h3 {
+  margin: 4px 0;
+}
+
+h4 {
+  margin: 8px 0 4px;
+  color: #b9cba5;
+}
+
+.editor-toolbar__label {
+  color: #b9cba5;
+}
+
+.editor-toolbar__row {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.editor-toolbar__grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+// Здания — карточки с мини-моделью, названием и размером в секциях
+.editor-toolbar__buildings {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.editor-toolbar__building {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+  padding: 6px 4px;
+}
+
+.editor-toolbar__building-name {
+  font-size: 12px;
+  line-height: 1.2;
+  text-align: center;
+}
+
+.editor-toolbar__building-size {
+  font-size: 10px;
+  color: #b9cba5;
+}
+
+.editor-toolbar__brush,
+.editor-toolbar__group {
+  margin-top: 4px;
+}
+
+// Группа с ресурсами — подпись над рядом полей: поля не умещаются рядом с подписью
+.editor-toolbar__resources {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-bottom: 6px;
+}
+
+.editor-toolbar__dot {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+
+  &::before {
+    content: '';
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: inherit;
+  }
+}
+
+.editor-toolbar__resource-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.editor-toolbar__resource {
+  display: flex;
+  flex-direction: column;
+  font-size: 12px;
+  color: #b9cba5;
+
+  input {
+    width: 64px;
+  }
+}
+
+.editor-toolbar__nation {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin-bottom: 4px;
+
+  input {
+    flex: 1;
+  }
+}
+
+.editor-toolbar__goal {
+  margin-top: 6px;
+
+  label {
+    color: #b9cba5;
+  }
+
+  input {
+    width: 90px;
+  }
+}
+
+.editor-toolbar__relation {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 4px;
+  font-size: 13px;
+}
+
+.editor-toolbar__ally {
+  border-color: #3fae5a;
+  color: #9fe0b3;
+}
+
+input {
+  box-sizing: border-box;
+  padding: 4px 6px;
+  border: 1px solid #66805b;
+  background: #243421;
+  color: #f0f4e7;
+}
+
+button {
+  padding: 4px 10px;
+  border: 1px solid #66805b;
+  background: #243421;
+  color: #f0f4e7;
+  cursor: pointer;
+
+  &:hover {
+    background: #354c2e;
+  }
+}
+
+.editor-toolbar__active {
+  background: #45603a;
+  border-color: #ffe08a;
+}
+
+.editor-toolbar__danger {
+  border-color: #d6453a;
+  color: #ff9a8f;
+}
+
+.editor-toolbar__actions {
+  border-bottom: none;
+
+  a {
+    color: #ffe08a;
+  }
+}
+
+.editor-toolbar__note {
+  margin: 2px 0 0;
+  font-size: 12px;
+  color: #b9cba5;
+}
