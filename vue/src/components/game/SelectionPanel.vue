@@ -3,44 +3,20 @@
     <div class="selection-panel__info">
       <template v-if="!objects.length">
         <div>Ничего не выбрано</div>
-        <div class="selection-panel__build">
-          <span>Строительство:</span>
-          <button @mousedown.prevent @click="emit('start-build', 'HOUSE')">Дом (1x1)</button>
-          <button @mousedown.prevent @click="emit('start-build', 'TOWER')">Башня (2x2)</button>
-        </div>
+        <BuildPanel :grid-size="gridSize" @start-build="emit('start-build', $event)" />
+        <DiplomacyPanel :nations="nations" />
       </template>
-      <template v-else-if="objects.length === 1">
-        <b>{{ objects[0].type.name }}</b>
-        <div>{{ getGroupName(objects[0].group) }}</div>
-        <div>Здоровье: {{ objects[0].health }} / {{ objects[0].type.maxHealth }}</div>
-        <div v-if="objects[0].type.speed">Скорость: {{ objects[0].type.speed }}</div>
-        <div v-if="objects[0].type.attack">
-          Атака: {{ objects[0].type.attack.damage }} урона раз в {{ objects[0].type.attack.interval }} с
-        </div>
-        <!-- Сила и скорость передвижения (только для юнитов) -->
-        <div v-if="objects[0].kind === 'unit'">Сила: {{ objects[0].type.strength }}</div>
-
-        <div>Позиция: {{ Math.round(objects[0].x) }}, {{ Math.round(objects[0].y) }}</div>
-
-        <!-- Кнопка самоуничтожения. Показывается только для юнитов. -->
-        <button
-          v-if="objects[0].kind === 'unit'"
-          class="btn-destroy"
-          @click="handleSelfDestruct(objects[0].id)"
-        >
+      <template v-else-if="selected">
+        <SelectionInfo :element="selected" :nations="nations" />
+        <SpawnPanel v-if="canSpawn" :building="selected" @spawn="emit('spawn', $event)" />
+        <button v-if="canDestroy" class="selection-panel__destroy" type="button" @click="confirmDestruction">
           Самоуничтожиться
         </button>
-        <div v-if="objects[0].type.spawns?.length" class="selection-panel__spawn">
-          <button
-              v-for="key in objects[0].type.spawns"
-              :key="key"
-              type="button"
-              @mousedown.prevent
-              @click="emit('spawn', { buildingId: objects[0].id, unitType: key })"
-          >
-            {{ UNIT_TYPES[key].name }}
-          </button>
-        </div>
+        <MarketPanel
+          v-if="isOwnBuilding && selected.type.tradesResources"
+          :key="selected.id"
+          :building-id="selected.id"
+        />
       </template>
       <template v-else>
         <b>Выбрано: {{ objects.length }}</b>
@@ -48,55 +24,60 @@
       </template>
     </div>
     <div class="selection-panel__hint">
-      ЛКМ — выбрать, Shift+ЛКМ — добавить/убрать из выбора<br>
-      Рамка — выбрать группу, Shift+рамка — добавить группу к выбору<br>
-      ПКМ — идти (всем выбранным), ПКМ по чужой группе — атаковать, Shift+ПКМ — в очередь, Esc — снять выбор<br>
-      Пробел — пауза. Камера: WASD / стрелки / курсор у края / зажатое колесо, масштаб — колесо мыши<br>
-      <RouterLink :to="{ name: $routes.INDEX }">В меню</RouterLink>
+      ЛКМ — выбрать, Shift+ЛКМ — добавить/убрать из выбора<br />
+      Рамка — выбрать группу, Shift+рамка — добавить группу к выбору<br />
+      ПКМ — идти (всем выбранным), ПКМ по чужой группе — атаковать, Shift+ПКМ — в очередь, Esc — снять выбор<br />
+      ПКМ по источнику ресурса выбранным крестьянином — начать добычу<br />
+      Пробел — пауза. Камера: WASD / стрелки / курсор у края / зажатое колесо, масштаб — колесо мыши<br />
+      <RouterLink :to="{ name: ROUTES.INDEX }">В меню</RouterLink>
     </div>
   </div>
 </template>
 
 <script setup>
 import { computed } from 'vue'
-import { UNIT_TYPES, getGroupName } from '@/game/objects.js'
+import { useStore } from 'vuex'
+import { ROUTES } from '@/router/index.js'
+import BuildPanel from './BuildPanel.vue'
+import DiplomacyPanel from './DiplomacyPanel.vue'
+import MarketPanel from './MarketPanel.vue'
+import SelectionInfo from './SelectionInfo.vue'
+import SpawnPanel from './SpawnPanel.vue'
+import { PLAYER_NATION_ID } from '@/game/nations.js'
+import { isBuilding, isUnit } from '@/game/objects.js'
 
 const props = defineProps({
   objects: { type: Array, required: true },
+  nations: { type: Array, default: () => [] },
+  gridSize: { type: Number, required: true },
 })
 
-const emit = defineEmits(['spawn', 'start-build'])
-// Импортируем хранилище (Store), чтобы иметь доступ к экшенам игры
-import { useStore } from 'vuex'
 const store = useStore()
-// Функция для обработки нажатия на кнопку самоуничтожения
-const handleSelfDestruct = (unitId) => {
+const emit = defineEmits(['spawn', 'start-build'])
+
+const selected = computed(() => (props.objects.length === 1 ? props.objects[0] : null))
+const isOwn = computed(() => selected.value?.group === PLAYER_NATION_ID)
+const isOwnBuilding = computed(() => isOwn.value && isBuilding(selected.value))
+const canSpawn = computed(() => isOwnBuilding.value && selected.value.type.spawns?.length > 0)
+const canDestroy = computed(() => isOwn.value && isUnit(selected.value))
+
+const counts = computed(() =>
+  props.objects.reduce((result, object) => {
+    result[object.type.name] = (result[object.type.name] || 0) + 1
+    return result
+  }, {}),
+)
+
+const confirmDestruction = () => {
   // Спрашиваем подтверждение, чтобы случайно не убить юнита
-  if (confirm('Вы уверены, что хотите уничтожить юнита?')) {
-    // Вызываем экшен destroyObject из модуля game, передавая ID юнита
-    store.dispatch('game/destroyObject', unitId)
+  if (canDestroy.value && confirm('Вы уверены, что хотите уничтожить юнита?')) {
+    store.dispatch('game/destroyObject', selected.value.id)
   }
 }
-
-const counts = computed(() => props.objects.reduce((result, object) => {
-  result[object.type.name] = (result[object.type.name] || 0) + 1
-  return result
-}, {}))
 </script>
 
 <style scoped lang="scss">
-// Общий вид кнопок панели: спавн юнитов из зданий и выбор постройки
-%panel-button {
-  padding: 4px 12px;
-  border: 1px solid #66805b;
-  background: #243421;
-  color: #f0f4e7;
-  cursor: pointer;
-
-  &:hover {
-    background: #354c2e;
-  }
-}
+@use './selection' as panel;
 
 .selection-panel {
   display: flex;
@@ -107,53 +88,40 @@ const counts = computed(() => props.objects.reduce((result, object) => {
   box-sizing: border-box;
   height: 176px;
   padding: 8px 16px;
-  border-top: 1px solid #66805b;
-  background: #1b2719;
-  color: #f0f4e7;
+  border-top: 1px solid panel.$panel-border;
+  background: panel.$panel-background;
+  color: panel.$panel-text;
 
   &__info {
+    flex: 0 0 48%;
+    min-width: 0;
     overflow-y: auto;
   }
 
-  &__spawn {
-    display: flex;
-    gap: 8px;
-    margin-top: 6px;
-
-    button {
-      @extend %panel-button;
-    }
-  }
-
   &__hint {
-    color: #b9cba5;
+    color: panel.$panel-muted;
     text-align: right;
+    font-size: 12px;
+    line-height: 1.4;
+    flex: 1;
+    min-width: 0;
+    overflow-y: auto;
   }
 
-  &__build {
-    display: flex;
-    gap: 8px;
-    margin-top: 10px;
-    align-items: center;
+  // Стили для красной кнопки самоуничтожения
+  &__destroy {
+    margin-top: 8px;
+    padding: 4px 12px;
+    background: #d6453a; // Красный цвет (опасность/удаление)
+    color: white;
+    border: 1px solid #ff6b5a;
+    cursor: pointer;
+    border-radius: 4px;
 
-    button {
-      @extend %panel-button;
+    // Эффект при наведении мыши
+    &:hover {
+      background: #b0352b;
     }
-  }
-}
-// Стили для красной кнопки самоуничтожения
-.btn-destroy {
-  margin-top: 8px;
-  padding: 4px 12px;
-  background: #d6453a; // Красный цвет (опасность/удаление)
-  color: white;
-  border: 1px solid #ff6b5a;
-  cursor: pointer;
-  border-radius: 4px;
-
-  // Эффект при наведении мыши
-  &:hover {
-    background: #b0352b;
   }
 }
 </style>

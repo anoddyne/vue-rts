@@ -1,23 +1,27 @@
 import { createWebHistory, createRouter } from 'vue-router'
 
-import IndexPage from './../components/pages/IndexPage.vue'
-import GamePage from './../components/pages/GamePage.vue'
-
 export const ROUTES = {
   INDEX: 'INDEX',
   GAME: 'GAME',
+  EDITOR: 'EDITOR',
 }
 
+// Страницы подгружаются лениво: стартовый бандл не тянет редактор и игру
 const routes = [
   {
     name: ROUTES.INDEX,
     path: '/',
-    component: IndexPage
+    component: () => import('@/components/pages/IndexPage.vue'),
   },
   {
     name: ROUTES.GAME,
     path: '/game',
-    component: GamePage
+    component: () => import('@/components/pages/GamePage.vue'),
+  },
+  {
+    name: ROUTES.EDITOR,
+    path: '/editor',
+    component: () => import('@/components/pages/EditorPage.vue'),
   },
 ]
 

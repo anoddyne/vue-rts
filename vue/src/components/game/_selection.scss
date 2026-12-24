@@ -1,0 +1,26 @@
+@use '@/assets/tokens' as tokens;
+
+$panel-text: tokens.$control-color;
+$panel-muted: #b9cba5;
+$panel-border: tokens.$control-border;
+$panel-background: #1b2719;
+$panel-hover: #354c2e;
+
+@mixin action-button {
+  padding: 4px 12px;
+  border: 1px solid $panel-border;
+  background: tokens.$control-background;
+  color: $panel-text;
+  cursor: pointer;
+
+  &:hover {
+    background: $panel-hover;
+  }
+}
+
+@mixin purchase-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 5px;
+}
